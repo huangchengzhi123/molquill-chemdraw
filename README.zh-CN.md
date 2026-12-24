@@ -2,7 +2,7 @@
 
 # MolQuill · ChemDraw 化学绘图助手
 
-[English](README.md) · [互动介绍页](index.html) · [一页介绍 PDF，内附 CDXML](gallery/overview.pdf) · [九组可编辑图例](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [图稿参数](skills/molquill-chemdraw/references/figures.md) · [MIT 许可](LICENSE)
+[English](README.md) · [互动介绍页](https://huangchengzhi123.github.io/molquill-chemdraw/) · [一页介绍 PDF，内附 CDXML](gallery/overview.pdf) · [九组可编辑图例](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [图稿参数](skills/molquill-chemdraw/references/figures.md) · [MIT 许可](LICENSE)
 
 用中文描述要画的图，让 AI 调用本地绘图程序。**画完后可以在 ChemDraw 里选中并修改原子、化学键、箭头和文字。** 每次生成 CDXML、SVG、PNG 和检查报告。在已激活的 Windows ChemDraw 上，还可以自动保存原生 CDX，关闭后重新打开，核对结构和立体化学。
 
