@@ -1,0 +1,48 @@
+{
+  "source_sha256": "b13e0d3bf967d79299bea56521d6eaee3c104ff2378e6faa549b316215037e99",
+  "bond": 25.2,
+  "font": 16.8,
+  "stroke": 1.08,
+  "molecules": [
+    {
+      "smiles": "O=C(O)c1ccccc1O",
+      "box": [
+        0.0182927,
+        0.05,
+        0.4969512,
+        0.755
+      ]
+    },
+    {
+      "smiles": "CC(=O)Oc1ccccc1C(=O)O",
+      "box": [
+        0.5060976,
+        0.05,
+        0.9847561,
+        0.755
+      ]
+    }
+  ],
+  "captions": [
+    {
+      "text": "Salicylic acid",
+      "at": [
+        0.25,
+        0.8852459
+      ],
+      "size": 11,
+      "bold": true,
+      "color": "#0B6461"
+    },
+    {
+      "text": "Aspirin",
+      "at": [
+        0.7378049,
+        0.8852459
+      ],
+      "size": 11,
+      "bold": true,
+      "color": "#0B6461"
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "tolerance_px": 3,
+  "recall": 1.0,
+  "precision": 0.99732,
+  "stroke_f1": 0.99866,
+  "exact_ink_iou": 0.78795,
+  "regions": [
+    {
+      "error_pixels": 23,
+      "box_px": [
+        1003,
+        260,
+        1021,
+        278
+      ],
+      "source_box": [
+        0.742485,
+        0.564146,
+        0.754802,
+        0.597238
+      ]
+    },
+    {
+      "error_pixels": 21,
+      "box_px": [
+        288,
+        73,
+        307,
+        90
+      ],
+      "source_box": [
+        0.253234,
+        0.220357,
+        0.266235,
+        0.25161
+      ]
+    },
+    {
+      "error_pixels": 21,
+      "box_px": [
+        1002,
+        73,
+        1020,
+        91
+      ],
+      "source_box": [
+        0.741801,
+        0.220357,
+        0.754118,
+        0.253449
+      ]
+    },
+    {
+      "error_pixels": 20,
+      "box_px": [
+        290,
+        260,
+        308,
+        278
+      ],
+      "source_box": [
+        0.254602,
+        0.564146,
+        0.266919,
+        0.597238
+      ]
+    }
+  ],
+  "alignment": "uniform scale and translation only",
+  "ink_long_edge": 1200,
+  "comparison_size": [
+    1272,
+    481
+  ],
+  "correlation": 0.99666,
+  "candidate_to_reference": {
+    "scale": 1.2044225352112674,
+    "xy": [
+      -6.3671021867969655,
+      -72.62417069548448
+    ]
+  },
+  "notice": "Image metrics are not chemical confidence or proof of identity. Inspect all atoms, labels, wedges and arrows."
+}

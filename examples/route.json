@@ -1,0 +1,21 @@
+{
+  "title": "One scaffold, two transformations",
+  "subtitle": "Illustrative reaction accounting",
+  "align": "O=Cc1ccccc1",
+  "highlight_changes": true,
+  "steps": [
+    {
+      "reactants": [{"smiles":"O=C(O)c1ccccc1", "label":"Benzoic acid"}, {"smiles":"CO", "label":"Methanol"}],
+      "products": [{"smiles":"COC(=O)c1ccccc1", "label":"Methyl benzoate"}, {"smiles":"O", "label":"Water"}],
+      "above": "H⁺",
+      "below": "Δ",
+      "arrow": "equilibrium",
+      "complete": true
+    },
+    {
+      "reactants": [{"smiles":"COC(=O)c1ccccc1", "label":"Methyl benzoate"}, {"smiles":"N", "label":"Ammonia"}],
+      "products": [{"smiles":"NC(=O)c1ccccc1", "label":"Benzamide"}, {"smiles":"CO", "label":"Methanol"}],
+      "complete": true
+    }
+  ]
+}

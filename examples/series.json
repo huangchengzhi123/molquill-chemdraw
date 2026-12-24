@@ -1,0 +1,13 @@
+{
+  "title": "Aromatic amino acids",
+  "subtitle": "Aligned L-phenylalanine scaffold",
+  "align": "N[C@@H](Cc1ccccc1)C(=O)O",
+  "highlight_changes": true,
+  "show_formula": true,
+  "columns": 3,
+  "molecules": [
+    {"name": "L-phenylalanine", "label": "L-Phenylalanine"},
+    {"name": "L-tyrosine", "label": "L-Tyrosine"},
+    {"name": "levodopa", "label": "L-DOPA"}
+  ]
+}

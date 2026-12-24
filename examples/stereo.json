@@ -1,0 +1,11 @@
+{
+  "title": "Stereochemistry",
+  "subtitle": "Absolute configuration and double-bond geometry",
+  "columns": 2,
+  "molecules": [
+    {"smiles":"C[C@H](O)C(=O)O", "label":"(S)-Lactic acid"},
+    {"smiles":"C[C@@H](O)C(=O)O", "label":"(R)-Lactic acid"},
+    {"smiles":"F/C=C/F", "label":"(E)-1,2-Difluoroethene"},
+    {"smiles":"F/C=C\\F", "label":"(Z)-1,2-Difluoroethene"}
+  ]
+}

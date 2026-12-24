@@ -1,0 +1,14 @@
+{
+  "title": "Esterification",
+  "style": "journal",
+  "steps": [
+    {
+      "reactants": [{"smiles":"CC(=O)O", "label":"Acetic acid"}, {"smiles":"CCO", "label":"Ethanol"}],
+      "products": [{"smiles":"CCOC(C)=O", "label":"Ethyl acetate"}, {"smiles":"O", "label":"Water"}],
+      "above": "H⁺",
+      "below": "Δ",
+      "arrow": "equilibrium",
+      "complete": true
+    }
+  ]
+}
