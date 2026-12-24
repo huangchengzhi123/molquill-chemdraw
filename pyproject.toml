@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "molquill-chemdraw"
+version = "0.1.0"
+description = "Editable chemistry figures with stereo checks, a ChemDraw bridge, an Agent Skill and local MCP tools."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "rdkit>=2025.9.6",
+    "numpy>=1.26",
+    "pydantic>=2.10,<3",
+    "resvg-py>=0.5",
+    "Pillow>=10",
+    "pywin32>=308; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.18,<2"]
+dev = ["pytest>=8", "ruff>=0.9", "pyyaml>=6", "mcp>=1.18,<2"]
+
+[project.scripts]
+molquill = "molquill.cli:main"
+molquill-mcp = "molquill.server:main"
+
+[project.urls]
+Repository = "https://github.com/huangchengzhi123/molquill-chemdraw"
+
+[tool.setuptools]
+package-dir = {"" = "skills/molquill-chemdraw/scripts"}
+packages = ["molquill"]
+
+[tool.setuptools.package-data]
+molquill = ["names.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["skills/molquill-chemdraw/scripts"]
+testpaths = ["tests"]
+markers = ["native: uses a dedicated idle Windows ChemDraw installation"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM"]

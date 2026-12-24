@@ -1,0 +1,4 @@
+interface:
+  display_name: "MolQuill · ChemDraw"
+  short_description: "Draw and verify editable ChemDraw figures"
+  default_prompt: "Use $molquill-chemdraw to draw the supplied structures as an editable ChemDraw figure and check the exported stereochemistry."

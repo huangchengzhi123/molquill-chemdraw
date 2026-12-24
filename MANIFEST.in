@@ -1,0 +1,9 @@
+include install.py README.zh-CN.md PROMPT.md
+recursive-include examples *.json *.csv
+recursive-include gallery *.md *.png *.cdxml
+include skills/molquill-chemdraw/SKILL.md
+include skills/molquill-chemdraw/agents/openai.yaml
+include skills/molquill-chemdraw/references/*.md
+include skills/molquill-chemdraw/scripts/*.py
+include tests/test_*.py
+global-exclude *.py[cod]

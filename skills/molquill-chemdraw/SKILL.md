@@ -1,0 +1,43 @@
+---
+name: molquill-chemdraw
+description: Draw, reflow and check editable ChemDraw CDXML and native Windows CDX with SVG and PNG previews. Use for chemical structures, reaction schemes, aligned analogue grids, peptide rings, or formula typography from compound names, SMILES, InChI, MOL, SDF, CSV or existing ChemDraw graphs. 适用于画化学结构式、反应式、同骨架对比图、头尾环肽和上下标分子式。
+license: MIT
+metadata:
+  version: "0.1.0"
+  python: ">=3.11"
+---
+
+# MolQuill · ChemDraw
+
+Use the language of the request. Deliver the editable drawing and a visual preview. Distinguish the user's structure assignment from what file round-tripping verifies.
+
+## Choose the input
+
+- Prefer supplied molecular graphs, stereospecific identifiers or an exact catalogue match. For names run `lookup "aspirin"`. An unknown name is not permission to guess SMILES. Only for public names with network permission, `lookup "name" --online` returns PubChem candidates. Check the CID, isomer, salt and hydration state before using the selected SMILES.
+- Typeset a formula such as `C2H6O` with `--formula`. If the user wants connectivity and multiple isomers fit, ask which structure. Preserve unspecified stereo and report it. A picture can guide transcription but the program does not decode photographs.
+- Use the [figure recipes](references/figures.md) for panels, reaction conditions, matched scaffolds, highlights, CSV, peptide topology, formula charges or style choices. Use only supplied or verified reaction data. Do not invent yields, products or conditions.
+- Existing CDX/CDXML import generates a new grid of recoverable molecular graphs. It drops annotations and layout. If the user needs an exact edit, retain their source and explicitly account for every non-molecular object.
+
+## Run locally
+
+Resolve paths relative to this SKILL.md. Use the bundled environment when present, `.venv/Scripts/python.exe` on Windows or `.venv/bin/python` on Unix. Otherwise use a compatible interpreter or an installed `molquill` command. For setup or MCP read [runtime notes](references/runtime.md).
+
+```sh
+python scripts/draw.py doctor
+python scripts/draw.py draw --name "咖啡因" --label "咖啡因" --show-formula --out caffeine
+python scripts/draw.py draw --input figure.json --out figure-v1
+python scripts/draw.py check figure-v1
+```
+
+Use absolute input and output paths when working outside the skill directory. Choose a new output folder in the requested workspace. Pass inputs as arguments or JSON data, never shell code. With MCP use `plan_figure`, `draw_figure`, `check_figure` and `preview_figure` on the same connection.
+
+- For explicit CDX or a requirement to run desktop ChemDraw, request `--engine native`. If unavailable, disclose the blocker and deliver portable CDXML when useful. Never close the user's documents. The default CLI engine `auto` uses idle Windows ChemDraw when available. Use `--engine portable` for offline CDXML without opening an app.
+- For a paper choose `journal` unless the user supplied a style. Use `studio` for colour or `lecture` for projection. Apply one bond scale per comparison. If the layout is crowded, try fewer columns, another rotation or a reviewed 2D MOL with retained coordinates.
+
+## Verify the delivery
+
+Inspect the PNG at a useful size. Check atom labels, wedge directions, double bonds, arrowheads, captions and edges. Read `report.json` for formula, charge, warnings, balance and the exact checks performed. A successful graph comparison preserves the supplied isomeric graph within supported formats. It cannot establish compound identity from a name, reaction feasibility or experimental success.
+
+Link `figure.cdx` when present, `figure.cdxml`, and the requested preview. State any relevant uncertainty, incomplete reaction accounting, or manual review still needed. Keep local reports and `source.json` private unless the user asks to share them.
+
+If a person later edits the drawing, use `audit edited.cdxml --against figure-v1/source.json` on a separate copy. This checks the molecular inventory including isomers and repetitions. Inspect labels, arrow roles and placement visually after edits.

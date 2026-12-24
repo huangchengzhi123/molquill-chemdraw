@@ -1,0 +1,290 @@
+"""Structure provenance, explicit sequence chemistry and stereo-aware identity."""
+
+import json
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from rdkit import Chem, rdBase
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+
+from .schema import Figure, Item
+
+MAX_ATOMS = 240
+MAX_TOTAL = 1400
+
+
+@lru_cache(maxsize=1)
+def catalogue() -> list[dict]:
+    return json.loads(Path(__file__).with_name("names.json").read_text(encoding="utf-8"))
+
+
+def lookup(query: str) -> dict:
+    query = query.casefold().strip()
+    hits = [
+        row
+        for row in catalogue()
+        if query in {n.casefold() for n in row["names"]} or query == f"cid:{row['cid']}"
+    ]
+    if len(hits) != 1:
+        raise ValueError(
+            "No unique offline match. Check the exact alias with 'catalog', supply "
+            "SMILES or use 'lookup --online' separately for a public compound."
+        )
+    return hits[0]
+
+
+def parse_smiles(smiles: str) -> Chem.Mol:
+    if any(c.isspace() for c in smiles) or "|" in smiles:
+        raise ValueError("Use plain isomeric SMILES without names, whitespace or CXSMILES fields")
+    params = Chem.SmilesParserParams()
+    params.parseName = False
+    params.allowCXSMILES = False
+    with rdBase.BlockLogs():
+        mol = Chem.MolFromSmiles(smiles, params)
+    if mol is None or not mol.GetNumAtoms():
+        raise ValueError(
+            "Cannot parse SMILES. For a name use 'name', for a text formula use 'formula'."
+        )
+    if "@" in smiles and len(re.findall("@@?", smiles)) != sum(
+        atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED for atom in mol.GetAtoms()
+    ):
+        raise ValueError("An explicit stereocentre was lost while parsing. Check SMILES chirality.")
+    return mol
+
+
+def canonical(mol: Chem.Mol) -> str:
+    return Chem.MolToSmiles(Chem.RemoveHs(mol), canonical=True, isomericSmiles=True)
+
+
+def unspecified(mol: Chem.Mol) -> list[str]:
+    return [
+        f"{info.type}:{info.centeredOn}"
+        for info in Chem.FindPotentialStereo(mol)
+        if str(info.specified) != "Specified"
+    ]
+
+
+def peptide(sequence: str, cyclic: bool) -> Chem.Mol:
+    if not re.fullmatch(r"[ACDEFGHIKLMNPQRSTVWY]{1,32}", sequence):
+        raise ValueError("Use 1–32 uppercase standard L-amino acids. For modifications use SMILES.")
+    if cyclic and len(sequence) < 2:
+        raise ValueError("Head-to-tail closure requires at least two residues")
+    mol = Chem.MolFromSequence(sequence)
+    if mol is None:
+        raise ValueError("Could not construct the peptide")
+    if cyclic:
+        # Residue metadata distinguishes backbone termini from Lys, Asp and Glu side chains.
+        backbone = {}
+        for a in mol.GetAtoms():
+            info = a.GetPDBResidueInfo()
+            backbone[(info.GetResidueNumber(), info.GetName().strip())] = a.GetIdx()
+        last = len(sequence)
+        terminal = backbone[last, "OXT"]
+        n, c = backbone[1, "N"], backbone[last, "C"]
+        rw = Chem.RWMol(mol)
+        rw.AddBond(n, c, Chem.BondType.SINGLE)
+        rw.RemoveAtom(terminal)
+        mol = rw.GetMol()
+        Chem.SanitizeMol(mol)
+        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    return mol
+
+
+def check_scope(mol: Chem.Mol) -> None:
+    if not (0 < mol.GetNumAtoms() <= MAX_ATOMS):
+        raise ValueError(f"Expected 1–{MAX_ATOMS} atoms per item")
+    if mol.GetStereoGroups() or Chem.GetMolSubstanceGroups(mol):
+        raise ValueError("Enhanced stereo groups and SGroups require a specialised editor")
+    if any(a.GetAtomicNum() == 0 or a.HasQuery() or a.GetAtomMapNum() for a in mol.GetAtoms()):
+        raise ValueError(
+            "Use ordinary unmapped atoms. Query atoms, atom maps and R-groups are unsupported."
+        )
+    if any(
+        a.GetNumRadicalElectrons()
+        and not (
+            a.GetDegree() == 0
+            and a.GetFormalCharge() > 0
+            and a.GetAtomicNum() in {*range(21, 31), *range(39, 49), *range(72, 81)}
+        )
+        for a in mol.GetAtoms()
+    ):
+        raise ValueError("Radical diagrams are outside this version's validated scope")
+    if any(
+        str(a.GetChiralTag())
+        not in {"CHI_UNSPECIFIED", "CHI_TETRAHEDRAL_CW", "CHI_TETRAHEDRAL_CCW"}
+        for a in mol.GetAtoms()
+    ):
+        raise ValueError("Only tetrahedral atom stereo is supported")
+    for b in mol.GetBonds():
+        if (
+            b.HasQuery()
+            or b.GetBondTypeAsDouble() not in {1, 1.5, 2, 3}
+            or str(b.GetBondType()) not in {"AROMATIC", "SINGLE", "DOUBLE", "TRIPLE"}
+        ):
+            raise ValueError("Use ordinary single, double, triple or aromatic bonds")
+        if "ATROP" in str(b.GetStereo()):
+            raise ValueError("Atropisomeric bonds require explicit manual review")
+
+
+@dataclass
+class Entry:
+    item: Item
+    mol: Chem.Mol | None
+    source: str
+    formula: str
+    marks: set[int] = field(default_factory=set)
+    marked_bonds: set[int] = field(default_factory=set)
+    warnings: list[str] = field(default_factory=list)
+    geometry: dict = field(default_factory=dict)
+    expected: str = ""
+
+    def summary(self) -> dict[str, Any]:
+        result = {
+            "label": self.item.label,
+            "source": self.source,
+            "formula": self.formula,
+            "warnings": self.warnings,
+        }
+        if self.mol is not None:
+            result.update(
+                smiles=self.expected,
+                atoms=self.mol.GetNumAtoms(),
+                bonds=self.mol.GetNumBonds(),
+                charge=Chem.GetFormalCharge(self.mol),
+                stereocenters=[
+                    list(x)
+                    for x in Chem.FindMolChiralCenters(
+                        self.mol, includeUnassigned=True, useLegacyImplementation=False
+                    )
+                ],
+                unspecified_stereo=unspecified(self.mol),
+                geometry=self.geometry,
+            )
+        return result
+
+
+def resolve(item: Item) -> Entry:
+    if item.formula:
+        return Entry(
+            item,
+            None,
+            "typeset text",
+            item.formula,
+            warnings=["Formula only. Connectivity and molecular identity were not inferred."],
+        )
+    if item.name:
+        hit = lookup(item.name)
+        mol = parse_smiles(hit["smiles"])
+        source = f"PubChem CID {hit['cid']} (offline)"
+        if Chem.MolToInchiKey(mol) != hit["inchikey"] or CalcMolFormula(mol) != hit["formula"]:
+            raise ValueError("Catalogue identity check failed")
+    elif item.sequence:
+        mol = peptide(item.sequence, item.cyclic)
+        topology = "head-to-tail" if item.cyclic else "linear"
+        source = f"{topology} L-peptide {item.sequence}"
+    elif item.molblock:
+        with rdBase.BlockLogs():
+            mol = Chem.MolFromMolBlock(item.molblock, sanitize=True, strictParsing=True)
+        source = "molblock"
+        if mol is None:
+            raise ValueError("Cannot read molblock")
+        if item.keep_2d and (not mol.GetNumConformers() or mol.GetConformer().Is3D()):
+            raise ValueError("keep_2d requires two-dimensional coordinates")
+    elif item.inchi:
+        if not item.inchi.startswith("InChI="):
+            raise ValueError("InChI must start with InChI=")
+        with rdBase.BlockLogs():
+            mol = Chem.MolFromInchi(item.inchi)
+        if mol is None:
+            raise ValueError("Cannot parse InChI")
+        source = "InChI"
+    else:
+        mol = parse_smiles(item.smiles)
+        source = "SMILES"
+    check_scope(mol)
+    mol.SetIntProp("_MolFileChiralFlag", 1)
+    entry = Entry(item, mol, source, CalcMolFormula(mol, True, False), expected=canonical(mol))
+    if item.molblock and "V2000" in item.molblock and "@" in entry.expected:
+        flags = [line[12:15].strip() for line in item.molblock.splitlines() if "V2000" in line]
+        if flags != ["1"]:
+            raise ValueError(
+                "Chiral MOL lacks its absolute flag. Confirm absolute configuration "
+                "with isomeric SMILES or a reviewed absolute MOL."
+            )
+    if any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+        entry.warnings.append(
+            "Free metal ion shown by charge only. No spin or coordination inferred."
+        )
+    if unspecified(mol):
+        entry.warnings.append(
+            "Input leaves potential stereochemistry unspecified. No isomer selected."
+        )
+    if item.highlight:
+        pat = parse_smiles(item.highlight)
+        check_scope(pat)
+        maps = mol.GetSubstructMatches(pat, useChirality=True)
+        if not maps:
+            raise ValueError("Highlight fragment does not match")
+        for match in maps:
+            entry.marks.update(match)
+            for b in pat.GetBonds():
+                entry.marked_bonds.add(
+                    mol.GetBondBetweenAtoms(
+                        match[b.GetBeginAtomIdx()], match[b.GetEndAtomIdx()]
+                    ).GetIdx()
+                )
+        if not entry.marked_bonds and all(
+            mol.GetAtomWithIdx(i).GetAtomicNum() == 6 for i in entry.marks
+        ):
+            raise ValueError(
+                "A single implicit carbon has no visible label. Highlight a bond instead."
+            )
+    return entry
+
+
+def prepare(spec: Figure) -> list[Entry]:
+    entries = []
+    total = 0
+    for n, item in enumerate(spec.items(), start=1):
+        try:
+            ent = resolve(item)
+            if ent.mol is not None:
+                total += ent.mol.GetNumAtoms()
+            entries.append(ent)
+        except (RuntimeError, ValueError, KeyError) as exc:
+            raise ValueError(f"Item {n}: {exc}") from exc
+        if total > MAX_TOTAL:
+            raise ValueError(f"Split the sheet into at most {MAX_TOTAL} atoms per figure")
+    return entries
+
+
+def balance(spec: Figure, entries: list[Entry]) -> list[dict]:
+    """Inventory all explicitly drawn components, including hydrogen, isotope and charge."""
+    checks = []
+    start = 0
+    for n, step in enumerate(spec.steps or [], 1):
+        count = len(step.reactants) + len(step.products)
+        row = entries[start : start + count]
+        start += count
+        delta = Counter()
+        if any(e.mol is None for e in row):
+            check = {"step": n, "balanced": None, "reason": "contains text formula"}
+        else:
+            for i, entry in enumerate(row):
+                sign = -1 if i < len(step.reactants) else 1
+                delta["charge"] += sign * Chem.GetFormalCharge(entry.mol)
+                for a in Chem.AddHs(entry.mol).GetAtoms():
+                    key = (str(a.GetIsotope()) if a.GetIsotope() else "") + a.GetSymbol()
+                    delta[key] += sign
+            changes = {k: v for k, v in sorted(delta.items()) if v}
+            check = {"step": n, "balanced": not changes, "products_minus_reactants": changes}
+        if step.complete and not check["balanced"]:
+            raise ValueError(
+                f"Step {n} was marked complete but the atom/charge check failed: {check}"
+            )
+        checks.append(check)
+    return checks
