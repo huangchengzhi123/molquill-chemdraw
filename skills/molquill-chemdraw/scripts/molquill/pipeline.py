@@ -24,11 +24,19 @@ def _digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _page(spec, entries):
+    if spec.canvas:
+        from .canvas import place
+
+        return place(spec, entries)
+    arrange(entries, spec.align, scheme=bool(spec.steps), highlight_changes=spec.highlight_changes)
+    return layout(spec, entries)
+
+
 def plan(spec: Figure):
     entries = prepare(spec)
     steps = balance(spec, entries)
-    arrange(entries, spec.align, scheme=bool(spec.steps), highlight_changes=spec.highlight_changes)
-    page = layout(spec, entries)
+    page = _page(spec, entries)
     doc = cdxml.render(page)
     xml = inspect_xml(doc, entries, page)
     notes = [f"Item {i}: {msg}" for i, e in enumerate(entries, 1) for msg in e.warnings]
@@ -77,11 +85,19 @@ def draw(spec: Figure, out: Path, engine: Backend = "auto", pixels=1800) -> dict
                 (stage / "figure.cdxml").write_bytes(doc)
                 native.export(stage, len(page.graphs) == 1)
                 report["checks"]["native"] = inspect_native(stage, entries, page, doc)
+                inferred = report["checks"]["native"]["unassigned_arrows_with_inferred_roles"]
+                if inferred:
+                    report["warnings"].append(
+                        f"ChemDraw inferred unverified reaction roles on {len(inferred)} unassigned arrows in CDX. "
+                        "Review the native report or use CDXML for the declared roles only."
+                    )
                 svg = preview.native((stage / "export.svg").read_bytes(), page)
                 files["figure.cdx"] = (stage / "figure.cdx").read_bytes()
                 report["engine"] = "native"
     if report["engine"] == "portable":
         svg = preview.portable(page)
+        if spec.canvas:
+            svg = preview.trim_canvas(svg, page)
     files["figure.svg"] = svg
     files["figure.png"], report["checks"]["preview"] = preview.raster(svg, pixels)
     report["sha256"] = {name: _digest(data) for name, data in files.items()}
@@ -108,8 +124,9 @@ def check_folder(out: Path):
 
     def read(name):
         path = out / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 40_000_000:
-            raise ValueError(f"Expected a regular generated {name} under 40 MB")
+        limit = 112_000_000 if name == "reference.png" else 40_000_000
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+            raise ValueError(f"Expected a regular generated {name} up to {limit // 1_000_000} MB")
         return path.read_bytes()
 
     report = json.loads(read("report.json"))
@@ -120,15 +137,34 @@ def check_folder(out: Path):
         raise Mismatch("Invalid engine in report")
     if set(report.get("sha256", {})) != files:
         raise Mismatch("Unexpected manifest")
+    extra = set()
+    if "replication" in report:
+        extra = {
+            "reference.png",
+            "blueprint.json",
+            "recognition.json",
+            "original.png",
+            "redraw.png",
+            "overlay.png",
+            "differences.png",
+            "review.html",
+            "comparison.json",
+        }
+        sums = report["replication"].get("sha256", {})
+        if set(sums) != extra:
+            raise Mismatch("Unexpected replica manifest")
+        for name in sorted(extra):
+            if _digest(read(name)) != sums[name]:
+                raise Mismatch(f"{name} differs from the recorded output")
     data = {name: read(name) for name in files}
     for name, content in data.items():
         if _digest(content) != report["sha256"][name]:
             raise Mismatch(f"{name} differs from the recorded output")
     spec = Figure.model_validate_json(data["source.json"])
     entries = prepare(spec)
-    arrange(entries, spec.align, scheme=bool(spec.steps), highlight_changes=spec.highlight_changes)
-    page = layout(spec, entries)
-    current = inspect_xml(data["figure.cdxml"], entries, page)
+    page = _page(spec, entries)
+    compare_layout = bool(spec.canvas) or report.get("rdkit") == rdBase.rdkitVersion
+    current = inspect_xml(data["figure.cdxml"], entries, page, compare_layout=compare_layout)
     expect = [e.expected for e in entries if e.mol is not None]
     binary = False
     if expect and "figure.cdx" in data:
@@ -139,7 +175,11 @@ def check_folder(out: Path):
             binary = True
     return {
         "ok": True,
-        "hashes_checked": len(files),
+        "hashes_checked": len(files) + len(extra),
+        "placement_check": "replayed"
+        if compare_layout
+        else "saved file digest only (RDKit version changed)",
+        "replication": report.get("replication", {}).get("status"),
         "cdxml": current,
         "binary_graph_check": binary,
         "native_app_run_now": False,

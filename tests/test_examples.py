@@ -1,5 +1,7 @@
 """Keep the public examples, documentation and chemical drawings in sync."""
 
+import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -10,6 +12,7 @@ from molquill.readers import read_spec
 from molquill.schema import Figure
 from molquill.verify import inspect_xml
 from PIL import Image
+from rdkit import rdBase
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "molquill-chemdraw"
@@ -21,6 +24,7 @@ DOCS = [
     SKILL / "SKILL.md",
     SKILL / "references" / "figures.md",
     SKILL / "references" / "runtime.md",
+    SKILL / "references" / "paper.md",
 ]
 
 
@@ -33,6 +37,14 @@ def test_relative_links_and_json_recipes(doc):
             linked = (doc.parent / url.split("#", 1)[0]).resolve()
             assert linked.is_relative_to(ROOT) and linked.is_file(), url
     for sample in re.findall(r"```json\n(.*?)```", text, flags=re.DOTALL):
+        if doc.name == "paper.md":
+            from molquill.replica import Blueprint
+
+            recipe = Blueprint.model_validate_json((ROOT / "gallery/recipe.json").read_bytes())
+            assert Blueprint.model_validate_json(sample) == recipe.model_copy(
+                update={"source_sha256": None}
+            )
+            continue
         figure = Figure.model_validate_json(sample)
         assert plan(figure)[-1]["entries"]
 
@@ -46,7 +58,15 @@ def test_editable_gallery_matches_examples(src):
         figure.show_formula = True
     entries, page, _, _ = plan(figure)
     base = ROOT / "gallery" / src.stem
-    report = inspect_xml(base.with_suffix(".cdxml").read_bytes(), entries, page)
+    stored = json.loads((base.parent / "manifest.json").read_bytes())[src.stem]
+    for ext in (".cdxml", ".png"):
+        assert hashlib.sha256(base.with_suffix(ext).read_bytes()).hexdigest() == stored[ext[1:]]
+    report = inspect_xml(
+        base.with_suffix(".cdxml").read_bytes(),
+        entries,
+        page,
+        compare_layout=stored["rdkit"] == rdBase.rdkitVersion,
+    )
     assert report["structures"] == sum(e.mol is not None for e in prepare(figure))
     with Image.open(base.with_suffix(".png")) as image:
         assert max(image.size) == 1800

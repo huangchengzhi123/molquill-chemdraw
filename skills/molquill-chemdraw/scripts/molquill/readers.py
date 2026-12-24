@@ -45,7 +45,8 @@ def read_spec(path: Path) -> Figure:
             raise ValueError("No readable chemical graphs in this ChemDraw file")
         if xml:
             root = load_xml(raw)
-            if len(root.findall(".//fragment")) != len(mols):
+            nested = root.findall(".//n/fragment")
+            if len(root.findall(".//fragment")) - len(nested) != len(mols):
                 raise ValueError(
                     "Nested or unsupported fragments. Supply reviewed MOL or SDF instead."
                 )

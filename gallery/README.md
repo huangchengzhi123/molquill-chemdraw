@@ -4,6 +4,10 @@ Each PNG is a rendering of an SVG exported after saving and reopening the CDX in
 
 每组示例提供原始输入、可编辑 CDXML 和预览。可复制输入文件，修改名称、结构、布局或配色，再生成独立的新版本。
 
+Try the [offline atom placement exercise](practice.html) with [L-DOPA](levodopa.png). Download the HTML and open it locally. The [one-page introduction](overview.pdf) also contains two editable CDXML attachments.
+
+下载[原子定位练习](practice.html)后双击打开，用两个定位点对齐左旋多巴的 14 个原子。可在练习页中另存[原图](levodopa.png)和定位文件。[一页介绍](overview.pdf)也内附两份可编辑的 CDXML。
+
 | Figure · 图例 | Input | Editable | Preview |
 | --- | --- | --- | --- |
 | Matched series · 共同骨架与取代基 | [JSON](../examples/series.json) | [CDXML](series.cdxml) | [PNG](series.png) |
@@ -20,6 +24,14 @@ Each PNG is a rendering of an SVG exported after saving and reopening the CDX in
 molquill draw --input examples/series.json --out drawings/series
 molquill draw --input examples/chinese.csv --title 常见化合物 --columns 3 --show-formula --out drawings/bilingual
 ```
+
+## Paper reconstruction · 从原图到可编辑结构
+
+The two structures below were independently typeset in a demonstration PDF. The recipe includes the molecular identities and regions. The optical engine supplies coordinates. MolQuill preserves the supplied identity and verifies the native export.
+
+[Reference PDF](reference.pdf) · [Recipe](recipe.json) · [CDXML](replica.cdxml) · [Overlay](overlay.png) · [Differences](differences.png) · [Metrics](comparison.json)
+
+![Two native editable structures reconstructed from an original test PDF](redraw.png)
 
 ## Matched series · 芳香族氨基酸
 

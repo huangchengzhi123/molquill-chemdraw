@@ -81,9 +81,7 @@ def _arrows(root):
             continue
         hx, hy, _ = map(float, arrow.attrib["Head3D"].split())
         tx, ty, _ = map(float, arrow.attrib["Tail3D"].split())
-        if not hx > tx or abs(hy - ty) > 0.1:
-            raise Mismatch("Reaction arrow direction or horizontal alignment changed")
-        arrows.append((head, tail, float(arrow.get("ArrowShaftSpacing", "0")) > 0))
+        arrows.append((head, tail, float(arrow.get("ArrowShaftSpacing", "0")) > 0, tx, ty, hx, hy))
     return Counter(arrows)
 
 
@@ -101,13 +99,132 @@ def _roles(root):
     return Counter(result)
 
 
-def inspect_xml(data: bytes, entries: list[Entry], page: Page, stage="CDXML", original=None):
+def _near(a, b, tolerance=0.15):
+    return len(a) == len(b) and all(abs(u - v) < tolerance for u, v in zip(a, b, strict=True))
+
+
+def _numbers(node, attribute):
+    try:
+        return tuple(float(s) for s in node.attrib[attribute].split())
+    except (KeyError, ValueError) as exc:
+        raise Mismatch(f"Invalid {attribute} coordinates") from exc
+
+
+def _check_placement(root, page, stage):
+    """A matching molecular graph alone cannot verify the placement of visible nodes."""
+    fragments = root.findall("./page/fragment")
+    if len(fragments) != len(page.graphs):
+        raise Mismatch(f"{stage} changed the visible fragment count")
+    total = 0
+    for f, graph in zip(fragments, page.graphs, strict=True):
+        entry = graph.entry
+        grouped = {i for g in entry.groups for i in g.members}
+        positions = []
+        for node in f.findall("n"):
+            label = (
+                "".join(node.find("t").itertext()).strip()
+                if node.find("fragment") is not None and node.find("t") is not None
+                else ""
+            )
+            positions.append((_numbers(node, "p"), label))
+        expected = [(a.GetIdx(), "") for a in entry.mol.GetAtoms() if a.GetIdx() not in grouped]
+        expected.extend((g.anchor, g.label) for g in entry.groups)
+        conf = entry.mol.GetConformer()
+        for i, label in expected:
+            atom = conf.GetAtomPosition(i)
+            point = (
+                graph.x + atom.x * page.theme.bond / 1.5,
+                graph.y - atom.y * page.theme.bond / 1.5,
+            )
+            hit = next((p for p in positions if p[1] == label and _near(p[0], point)), None)
+            if hit is None:
+                raise Mismatch(f"{stage} moved an atom or abbreviation anchor")
+            positions.remove(hit)
+            total += 1
+        if positions:
+            raise Mismatch(f"{stage} added a visible atom")
+    return total
+
+
+def _check_links(root, page, stage, allow_inferred):
+    # Some ChemDraw versions link a step to a legacy graphic superseded by its arrow.
+    shapes = {s.tag: s for s in page.shapes if s.kind != "rule"}
+    arrows = {a.get("id"): a for a in root.findall("./page/arrow")}
+    aliases = {
+        g.get("id"): g.get("SupersededBy")
+        for g in root.findall("./page/graphic")
+        if g.get("SupersededBy")
+    }
+    texts = {t.get("id"): i for i, t in enumerate(root.findall("./page/t"))}
+    tags = {t.tag: i for i, t in enumerate(page.labels) if t.tag}
+    declared = {spec["Arrows"][0]: spec for spec in page.steps}
+    visible = {g.tag: n for n, g in enumerate(page.graphs)}
+    fragments = {f.get("id"): n for n, f in enumerate(root.findall("./page/fragment"))}
+    seen = set()
+    inferred = []
+    for element in root.findall("./page/scheme/step"):
+        ref = element.get("ReactionStepArrows", "").strip()
+        arrow = arrows.get(aliases.get(ref, ref))
+        if arrow is None:
+            raise Mismatch(f"{stage} has an unresolved reaction arrow")
+        start, end = _numbers(arrow, "Tail3D")[:2], _numbers(arrow, "Head3D")[:2]
+        matches = [
+            tag
+            for tag, s in shapes.items()
+            if _near(start, (s.start, s.y))
+            and _near(end, (s.end, s.end_y if s.end_y is not None else s.y))
+        ]
+        if len(matches) != 1 or matches[0] in seen:
+            raise Mismatch(f"{stage} changed a step's arrow association")
+        tag = matches[0]
+        seen.add(tag)
+        roles = {}
+        for side in ("Reactants", "Products"):
+            indexes = element.get("ReactionStep" + side, "").split()
+            if any(i not in fragments for i in indexes):
+                raise Mismatch(f"{stage} has an unknown participant")
+            roles[side] = sorted(fragments[i] for i in indexes)
+        if tag not in declared:
+            if not allow_inferred:
+                raise Mismatch(f"{stage} added an unrequested reaction step")
+            # The desktop application may infer relationships on unassigned
+            # free arrows. They are reported separately and never count as verified.
+            inferred.append({"arrow": tag, **roles})
+            continue
+        spec = declared[tag]
+        for side, got in roles.items():
+            if got != sorted(visible[key] for key in spec[side]):
+                raise Mismatch(f"{stage} changed a step's reaction participants")
+        for key in ("ObjectsAboveArrow", "ObjectsBelowArrow"):
+            got = [texts.get(n) for n in element.get("ReactionStep" + key, "").split()]
+            if got != [tags[k] for k in spec.get(key, [])]:
+                raise Mismatch(f"{stage} changed a step's caption association")
+    if set(declared) - seen:
+        raise Mismatch(f"{stage} removed a declared step")
+    return inferred
+
+
+def inspect_xml(
+    data: bytes,
+    entries: list[Entry],
+    page: Page,
+    stage="CDXML",
+    original=None,
+    *,
+    compare_layout=True,
+):
     root = load_xml(data)
     if any(el.get("EnhancedStereoType", "").lower() in {"and", "or"} for el in root.iter()):
         raise Mismatch(f"{stage} contains relative stereo groups")
     expect = [e.expected for e in entries if e.mol is not None]
     mols = decode(data)
     _compare(mols, expect, stage)
+    # Fresh and native exports always check exact placement. A checksum-verified
+    # saved grid may have been laid out using a different RDKit version.
+    visible = (
+        _check_placement(root, page, stage) if compare_layout or original is not None else None
+    )
+    inferred = _check_links(root, page, stage, allow_inferred=original is not None)
     target = Counter(
         tuple((ch, {-1: 32, 0: 0, 1: 64}[r.script]) for r in t.runs for ch in r.value)
         for t in page.labels
@@ -119,9 +236,34 @@ def inspect_xml(data: bytes, entries: list[Entry], page: Page, stage="CDXML", or
         "equilibrium": ("HalfLeft", "HalfLeft", True),
         "resonance": ("Full", "Full", False),
     }
-    expected_arrows = Counter(arrow_styles[s.kind] for s in page.shapes if s.kind != "rule")
-    if _arrows(root) != expected_arrows:
-        raise Mismatch(f"{stage} changed reaction arrows")
+    expected_arrows = [
+        (*arrow_styles[s.kind], s.start, s.y, s.end, s.y if s.end_y is None else s.end_y)
+        for s in page.shapes
+        if s.kind != "rule"
+    ]
+    actual = list(_arrows(root).elements())
+    for want in expected_arrows:
+        hit = next(
+            (
+                a
+                for a in actual
+                if a[:3] == want[:3]
+                and all(abs(u - v) < 0.15 for u, v in zip(a[3:], want[3:], strict=True))
+            ),
+            None,
+        )
+        if hit is None:
+            raise Mismatch(f"{stage} changed an arrow or its direction")
+        actual.remove(hit)
+    if actual:
+        raise Mismatch(f"{stage} added unexpected arrows")
+    group_labels = Counter(
+        "".join(n.find("t").itertext()).strip()
+        for n in root.findall("./page/fragment/n")
+        if n.find("fragment") is not None and n.find("t") is not None
+    )
+    if group_labels != Counter(g.label for e in entries for g in e.groups):
+        raise Mismatch(f"{stage} changed abbreviation labels")
     indexes = {g.tag: i for i, g in enumerate(page.graphs)}
     expected_roles = Counter(
         tuple(
@@ -129,7 +271,7 @@ def inspect_xml(data: bytes, entries: list[Entry], page: Page, stage="CDXML", or
         )
         for step in page.steps
     )
-    if page.steps and _roles(root) != expected_roles:
+    if not inferred and _roles(root) != expected_roles:
         raise Mismatch(f"{stage} changed reaction participants")
     if original is not None:
         before = load_xml(original)
@@ -148,20 +290,28 @@ def inspect_xml(data: bytes, entries: list[Entry], page: Page, stage="CDXML", or
         ids = [el.get("id") for el in root.iter() if el.get("id") and el.tag != "font"]
         if len(ids) != len(set(ids)):
             raise Mismatch("Duplicate CDXML object ID")
+    _, _, width, height = (
+        _numbers(root.find("page"), "BoundingBox")
+        if not compare_layout
+        else (0, 0, page.width, page.height)
+    )
     for n in root.findall(".//n"):
         x, y = map(float, n.attrib["p"].split())
         if not (
             math.isfinite(x)
             and math.isfinite(y)
-            and -0.1 <= x <= page.width + 1
-            and -0.1 <= y <= page.height + 1
+            and -0.1 <= x <= width + 1
+            and -0.1 <= y <= height + 1
         ):
             raise Mismatch(f"{stage} atom outside the intended page")
     return {
         "structures": len(mols),
+        "visible_positions_checked": visible,
         "captions": sum(target.values()),
         "reaction_arrows": sum(_arrows(root).values()),
         "reaction_steps": sum(_roles(root).values()),
+        "declared_steps_verified": len(page.steps),
+        "unassigned_arrows_with_inferred_roles": inferred,
         "isomeric_smiles_match": True if mols else None,
         "program": root.get("CreationProgram", "MolQuill"),
     }

@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 
 from rdkit import Chem
 
+from .abbreviations import collapse
 from .layout import Page
 
 
@@ -17,9 +18,48 @@ def _p(*values):
     return " ".join(f"{v:.4f}" for v in values)
 
 
+def _orient_wedges(mol):
+    """Place each narrow end on its chosen centre, preserving neighbour and bond order.
+
+    RDKit WedgeBond sets a direction but may leave the begin atom at the
+    opposite end. Both CDXML and RDKit's SVG drawer read BEGINWEDGE literally.
+    """
+    reverse = {
+        b.GetIdx()
+        for b in mol.GetBonds()
+        if b.HasProp("_mqWedgeFrom") and b.GetIntProp("_mqWedgeFrom") != b.GetBeginAtomIdx()
+    }
+    if not reverse:
+        return Chem.Mol(mol)
+    result = Chem.RWMol()
+    for atom in mol.GetAtoms():
+        result.AddAtom(atom)
+    for bond in mol.GetBonds():
+        i, j = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+        if bond.GetIdx() in reverse:
+            i, j = j, i
+        result.AddBond(i, j, bond.GetBondType())
+        other = result.GetBondWithIdx(bond.GetIdx())
+        other.SetIsAromatic(bond.GetIsAromatic())
+        other.SetIsConjugated(bond.GetIsConjugated())
+        for name in ("_mqWedgeFrom", "_mqDrawOrder"):
+            if bond.HasProp(name):
+                other.SetIntProp(name, bond.GetIntProp(name))
+    for bond in mol.GetBonds():
+        other = result.GetBondWithIdx(bond.GetIdx())
+        stereo = bond.GetStereoAtoms()
+        if len(stereo) == 2:
+            other.SetStereoAtoms(*stereo)
+        other.SetStereo(bond.GetStereo())
+    result.AddConformer(mol.GetConformer())
+    result.UpdatePropertyCache(strict=True)
+    Chem.GetSymmSSSR(result)
+    return result.GetMol()
+
+
 def molecular_graph(mol):
     # Reset imported drawing directions. Derive new wedging from the chosen 2D coordinates.
-    m = Chem.Mol(mol)
+    m = _orient_wedges(mol)
     unknown = {
         int(si.centeredOn)
         for si in Chem.FindPotentialStereo(m)
@@ -34,6 +74,9 @@ def molecular_graph(mol):
                 {1: Chem.BondType.SINGLE, 2: Chem.BondType.DOUBLE}[bond.GetIntProp("_mqDrawOrder")]
             )
     m.UpdatePropertyCache(strict=True)
+    for bond in m.GetBonds():
+        if bond.HasProp("_mqWedgeFrom"):
+            Chem.WedgeBond(bond, bond.GetIntProp("_mqWedgeFrom"), m.GetConformer())
     Chem.WedgeMolBonds(m, m.GetConformer())
     return m, unknown
 
@@ -54,10 +97,10 @@ def render(page: Page) -> bytes:
         BondLength=str(theme.bond),
         LineWidth=str(theme.width),
         BoldWidth=str(round(theme.width * 3.2, 3)),
-        BondSpacing="18",
+        BondSpacing=f"{page.spacing:g}",
         ChainAngle="120",
         HashSpacing=str(round(theme.bond * 0.14, 3)),
-        MarginWidth=str(round(theme.bond * 0.087, 3)),
+        MarginWidth=str(round(theme.bond * page.margin, 3)),
         LabelFont="3",
         CaptionFont="3",
         LabelSize=str(theme.font),
@@ -87,7 +130,7 @@ def render(page: Page) -> bytes:
     col("#FFFFFF")
     col("#000000")
     ft = ET.SubElement(root, "fonttable")
-    ET.SubElement(ft, "font", id="3", charset="iso-8859-1", name="Arial")
+    ET.SubElement(ft, "font", id="3", charset="iso-8859-1", name=page.font_name)
     body = ET.SubElement(
         root,
         "page",
@@ -138,6 +181,7 @@ def render(page: Page) -> bytes:
             elif bond.GetBondDir() == Chem.BondDir.BEGINDASH:
                 props["Display"] = "WedgedHashBegin"
             ET.SubElement(f, "b", **props)
+        collapse(f, entry.groups, uid, theme)
     for text in page.labels:
         align = "Left" if text.left else "Center"
         node = ET.SubElement(
@@ -158,6 +202,7 @@ def render(page: Page) -> bytes:
             ).text = run.value
     for s in page.shapes:
         x0, x1, y = s.start, s.end, s.y
+        y1 = y if s.end_y is None else s.end_y
         if s.kind == "rule":
             ET.SubElement(
                 body,
@@ -166,7 +211,7 @@ def render(page: Page) -> bytes:
                 GraphicType="Line",
                 color=col(s.color),
                 LineWidth=f"{theme.width * 0.68:.2f}",
-                BoundingBox=_p(x1, y, x0, y),
+                BoundingBox=_p(x1, y1, x0, y),
             )
             continue
         props = {
@@ -188,10 +233,10 @@ def render(page: Page) -> bytes:
             body,
             "arrow",
             id=uid(s.tag),
-            Head3D=_p(x1, y, 0),
+            Head3D=_p(x1, y1, 0),
             Tail3D=_p(x0, y, 0),
-            Center3D=_p((x1 + x0) / 2, y, 0),
-            BoundingBox=_p(x0, y - 3, x1, y + 3),
+            Center3D=_p((x1 + x0) / 2, (y1 + y) / 2, 0),
+            BoundingBox=_p(min(x0, x1), min(y, y1) - 3, max(x0, x1), max(y, y1) + 3),
             **props,
         )
     for step in page.steps:

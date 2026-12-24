@@ -1,6 +1,8 @@
-# MolQuill · ChemDraw
+![MolQuill · Editable chemistry for AI assistants](gallery/cover.svg)
 
-[简体中文](README.zh-CN.md) · [Editable gallery](gallery/README.md) · [Get the skill](https://github.com/huangchengzhi123/molquill-chemdraw/releases) · [Figure recipes](skills/molquill-chemdraw/references/figures.md) · [MIT](LICENSE)
+# MolQuill for ChemDraw
+
+[简体中文](README.zh-CN.md) · [Interactive tour](index.html) · [One-page PDF with editable files](gallery/overview.pdf) · [Editable gallery](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [Reconstruct a figure](skills/molquill-chemdraw/references/paper.md) · [MIT](LICENSE)
 
 Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. **Keep the atoms, bonds, arrows and captions editable in ChemDraw.** MolQuill produces a CDXML drawing, a vector SVG, a PNG preview and a record of what it checked. An idle Windows installation of ChemDraw can also save and reopen native CDX files.
 
@@ -19,11 +21,15 @@ git clone https://github.com/huangchengzhi123/molquill-chemdraw.git
 cd molquill-chemdraw
 ```
 
+Open `index.html` in the downloaded folder to try the Chinese interactive guide, nine sample downloads and the reference slider. To share the whole page offline, run `python tools/bundle_intro.py molquill-tour.html`. The HTML can be opened locally without a server.
+
 ### Use it as an AI skill
 
 ```sh
 python install.py --client codex --scope user
 ```
+
+For local PDF and image recognition, add `--paper` to that command. For an existing installation, enter the installed skill directory and run `python scripts/setup_env.py --paper`.
 
 Reopen the client or start a new session. In Codex, try `$molquill-chemdraw Draw caffeine with its molecular formula. Return the editable file and check the preview.` The installer creates an isolated environment inside the skill and runs `doctor`. It leaves existing installations and client settings untouched.
 
@@ -63,6 +69,43 @@ Open `drawings/series/figure.cdxml` in ChemDraw. Save personal edits as a separa
 
 Each run needs a fresh output folder. Read `report.json` for the engine, structures, charges, stereochemistry, balance, layout warnings and artifact checksums. `source.json` reproduces the request. Use installed fonts that cover your labels, especially for Chinese.
 
+## Rebuild an editable drawing from a paper
+
+![Editable reconstruction of the original two-molecule PDF](gallery/redraw.png)
+
+[Original demonstration PDF](gallery/reference.pdf) · [Region map](gallery/recipe.json) · [Editable reconstruction](gallery/replica.cdxml) · [Exact overlay](gallery/overlay.png) · [Differences](gallery/differences.png)
+
+```sh
+python -m pip install ".[paper]"
+molquill setup-paper
+molquill recover --input gallery/overview.pdf --out drawings/attachments
+molquill scan --input gallery/reference.pdf --out drawings/scan
+molquill replicate --input gallery/reference.pdf --map gallery/recipe.json --out drawings/trace
+molquill check drawings/trace
+```
+
+These two PDFs illustrate different starting points. The one-page introduction contains two editable CDXML attachments. The independent drawing in `reference.pdf` has no chemical attachment and needs reconstruction.
+
+For a new paper, first try `molquill recover --input paper.pdf --out drawings/recovery`. Look for an original attachment. Otherwise open `map.html` in a scan folder to draw boxes, exclude overlaps, place text and arrows, and export a new recipe. For a clean single molecule, pass just the image and an independent isomeric SMILES to `replicate`. The optional [MolVec engine](https://github.com/ncats/molvec) works offline after installation.
+
+Review `recognition.json` and `review.html`. In the example, both molecular graphs survived native CDX export and readback. At a normalized 1,200 px ink extent, stroke F1 with a 3 px tolerance was **0.999** while strict ink IoU was **0.788**. [Measured values](gallery/comparison.json) are for this illustration only. Even a high score can hide a reversed wedge. Conflicting optical results require review. A missing match normally stops editable export. See the [method and limits](skills/molquill-chemdraw/references/paper.md).
+
+### Restore labels and arrows
+
+After marking molecules, run `molquill annotate --input paper.pdf --map recipe.json --out labels`. Check `guide.png` and `map.html` in the new folder. When available, PDF text can fill caption proposals. Outlined glyphs and raster text leave empty fields. Fill these from the source, check subscripts and superscripts, and confirm arrow directions before exporting. The tool never assigns reaction participants from proximity.
+
+### When the source is hard to read
+
+For a known structure, skip optical recognition and choose a few atom positions by hand. The [offline exercise](gallery/practice.html) includes its own L-DOPA reference. Download the HTML, open it locally, and use atoms 0 and 7. Review all 14 positions before exporting `traced.json`.
+
+```sh
+molquill trace --input gallery/levodopa.png --name levodopa --out drawings/points
+molquill replicate --input gallery/levodopa.png --map traced.json --out drawings/placed
+molquill check drawings/placed
+```
+
+The first command builds a new `trace.html` for your own use. Select atoms on the numbered reference and mark them on the original. Two or more anchors permit rotation, translation and uniform scaling. Pin a point again to adjust it. The output marks fitted positions for review and binds the coordinates to both the source file and atom ordering. A different reference pose may require placing every atom.
+
 ## Draw more than a single molecule
 
 ![Two reaction rows with matching orientations and aligned arrows](gallery/route.png)
@@ -87,13 +130,15 @@ molquill draw --formula "CuSO4·5H2O" --style lecture --out drawings/hydrate
 
 Install `python -m pip install ".[mcp]"` inside a virtual environment. Use `molquill mcp --root /absolute/path/to/drawings --engine portable` as the local stdio command. Use an absolute executable path if the client cannot see the environment. With the skill installer, add `--mcp` at install time and run `python scripts/setup_env.py --config /absolute/path/to/drawings` inside the installed skill to print a JSON configuration snippet.
 
-The server offers `molquill_status`, `lookup_compound`, `plan_figure`, `draw_figure`, `check_figure` and `preview_figure` via the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk). A client can pass inline inputs and a new folder name. Only outputs created in that connection can be reopened. The preview tool returns the PNG to the calling client. The server has no HTTP listener or web lookup tool. Your AI host may process prompts and tool results remotely.
+The default tools are `molquill_status`, `lookup_compound`, `plan_figure`, `draw_figure`, `check_figure` and `preview_figure` via the [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk). Only drawings made during this connection can be reopened.
+
+To work with papers, install both extras with `python -m pip install ".[mcp,paper]"` and run `molquill setup-paper`. Opt in with `--inbox /path/to/dedicated-inputs` on the server. This adds `recover_reference`, `scan_reference`, `annotate_reference`, `trace_reference`, `preview_reference`, `replicate_figure` and `preview_differences`. Put only approved copies in that directory. The server has no HTTP listener or web lookup tool. Preview images and tool responses go to the client and may reach its AI provider. Extracted caption text stays local unless `include_text` is enabled. A preview may itself include readable text.
 
 For a chat-only assistant, use the [portable prompt](PROMPT.md) to obtain a JSON specification, then use the local CLI. A chat session without local tools cannot open desktop ChemDraw.
 
 ## Scope and verification
 
-A round trip checks the supplied molecular graph. It cannot establish experimental identity, reaction feasibility or yield. A bare formula such as `C2H6O` is typeset as text because several structures fit. Sequences describe free-terminal standard L-peptides or head-to-tail amide rings. For other topologies supply a reviewed structure. Leave unspecified stereochemistry unspecified. Complex coordination, radical mechanisms, Markush groups, enhanced stereo and automatic image recognition are outside this version.
+A round trip checks the supplied molecular graph. It cannot establish experimental identity, reaction feasibility or yield. A bare formula such as `C2H6O` is typeset as text because several structures fit. Sequences describe free-terminal standard L-peptides or head-to-tail amide rings. For other topologies supply a reviewed structure. Leave unspecified stereochemistry unspecified. Complex coordination, radical mechanisms, Markush groups and enhanced stereo are outside the validated scope. Check the [figure recipes](skills/molquill-chemdraw/references/figures.md) for expanded groups, reactions and layout options.
 
 For development, run `python -m pip install ".[dev]"` and `python -m pytest -q`. On Windows, with licensed ChemDraw closed, set `$env:MOLQUILL_TEST_NATIVE="1"` in PowerShell to include desktop tests. The release was exercised with Python 3.12 and ChemDraw 23.1.1.3. Tests cover serialization, deliberate stereo and reaction corruption, client directory layouts and a real stdio exchange. The directory tests do not launch every AI client.
 

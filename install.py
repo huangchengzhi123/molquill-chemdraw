@@ -41,7 +41,17 @@ def main():
     modes.add_argument(
         "--mcp", action="store_true", help="Also install the MCP SDK in the isolated environment"
     )
+    p.add_argument(
+        "--paper",
+        action="store_true",
+        help="Install PDF/image recognition including the pinned MolVec release",
+    )
+    p.add_argument("--jar", type=Path, help="Use a local pinned MolVec JAR with --paper")
     args = p.parse_args()
+    if args.without_env and args.paper:
+        p.error("--without-env and --paper cannot be combined")
+    if args.jar and not args.paper:
+        p.error("--jar requires --paper")
     dst = target(args)
     if dst.exists() or dst.is_symlink() or SOURCE in dst.parents:
         p.error(
@@ -69,6 +79,10 @@ def main():
         command = [sys.executable, str(dst / "scripts" / "setup_env.py")]
         if args.mcp:
             command.append("--mcp")
+        if args.paper:
+            command.append("--paper")
+        if args.jar:
+            command.extend(["--jar", str(args.jar.expanduser().resolve())])
         subprocess.run(command, check=True)
 
 

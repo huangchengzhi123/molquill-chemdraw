@@ -74,6 +74,8 @@ Use a caret for isotope prefixes and multi-charges, for example `Fe^3+`. A formu
 
 ## File import and limits
 
+For exact terminal groups use `draw --name aspirin --abbreviate COOH --abbreviate OAc --style journal --out compact`. In JSON set `abbreviate` inside the item. Each collapsed group retains an internal CDXML fragment and external connection. Only true terminal subgraphs are eligible. Inspect how a label faces the parent. Supported spellings include `COOH`, `CO2H`, `CO2Me`, `CO2Et`, `COOMe`, `COOEt`, `OAc`, `Ac`, `Me`, `Et`, `OMe`, `OEt`, `Ph`, `Bn`, `OBn`, `Boc`, `NHBoc`, `CF3`, `NO2`, `NHAc`, `CHO`, `CN`, `CONH2`, `SO2Me`, `iPr` and `tBu`. Use the [reference workflow](paper.md) for a source with a specific orientation, ring pattern or arrow direction.
+
 `--input` accepts JSON, CSV, TSV, MOL, SDF, CDXML and CDX when the RDKit build has a CDX reader. To use reviewed MOL coordinates, set `keep_2d: true` on an inline `molblock` item. Other inputs receive a fresh layout. For a chiral V2000 MOL with an unset absolute flag, ask for confirmation as isomeric SMILES or reviewed absolute MOL. Never set the flag just to pass the check. Importing an existing drawing cannot reproduce its page design. Never replace the source drawing.
 
 The current limits are 48 items, 240 atoms per item, 1,400 atoms per sheet, 10 steps, 8 species per side and at most 32 standard residues subject to the atom limit. Split larger jobs into new directories. Files with enhanced stereo, aliases, query groups, complex coordination or unsupported bond types need expert review before simplification.

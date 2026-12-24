@@ -20,6 +20,8 @@ from .verify import Mismatch
 
 
 def doctor():
+    from .optics import status
+
     ready, note = native.availability()
     plan(Figure(molecules=[Item(smiles="C[C@H](O)C(=O)O")]))
     return {
@@ -36,6 +38,7 @@ def doctor():
         "native_launched": False,
         "mcp_installed": util.find_spec("mcp") is not None,
         "offline_names": len(catalogue()),
+        "paper": status(),
     }
 
 
@@ -49,6 +52,81 @@ def parser():
         "doctor", help="Check dependencies and COM registration without launching ChemDraw"
     )
     commands.add_parser("schema", help="Print the JSON Schema for one figure")
+    recovery = commands.add_parser(
+        "recover", help="Recover original chemical files from a PDF, ZIP, PNG or editable drawing"
+    )
+    recovery.add_argument("--input", required=True, type=Path)
+    recovery.add_argument("--out", "-o", required=True, type=Path)
+    commands.add_parser("paper-schema", help="Print the source blueprint schema")
+    setup = commands.add_parser(
+        "setup-paper", help="Fetch the pinned MolVec release from Maven Central or use a local copy"
+    )
+    setup.add_argument("--jar", type=Path, help="Path to a local copy of the pinned dependency")
+    for action, description in [
+        ("scan", "Render a source region, guide grid and PDF vector/text evidence"),
+        ("replicate", "Reconstruct editable structures with a traceable optical review"),
+        ("trace", "Pin a verified graph onto the original figure in a local atom editor"),
+        ("annotate", "Suggest caption positions and arrows outside reviewed molecule boxes"),
+        ("compare", "Compare source strokes against a local rendered drawing"),
+    ]:
+        cmd = commands.add_parser(action, help=description)
+        cmd.add_argument("--input", type=Path, required=True, help="Source PDF or image")
+        cmd.add_argument("--out", "-o", type=Path, required=True, help="New output folder")
+        cmd.add_argument(
+            "--page",
+            type=int,
+            default=None if action in {"replicate", "trace", "annotate"} else 1,
+            help="One-based page",
+        )
+        cmd.add_argument(
+            "--box",
+            type=float,
+            nargs=4,
+            metavar=("L", "T", "R", "B"),
+            default=None if action in {"replicate", "trace", "annotate"} else [0, 0, 1, 1],
+            help="Fractions from upper left, e.g. 0.10 0.20 0.70 0.50",
+        )
+        cmd.add_argument("--dpi", type=int, default=240 if action == "scan" else 480)
+        if action == "annotate":
+            cmd.add_argument(
+                "--map", type=Path, required=True, help="Blueprint with reviewed molecule boxes"
+            )
+            cmd.add_argument(
+                "--caption-size", type=float, help="Default estimated caption size in points"
+            )
+        if action in {"replicate", "compare"}:
+            cmd.add_argument(
+                "--tolerance",
+                type=int,
+                default=3,
+                help="Pixel tolerance on a normalized 1200 px ink extent",
+            )
+        if action == "compare":
+            cmd.add_argument(
+                "--drawing", type=Path, required=True, help="Rendered PNG or other supported image"
+            )
+        if action in {"replicate", "trace"}:
+            expected = cmd.add_mutually_exclusive_group(required=action == "trace")
+            expected.add_argument("--name", help="Known reference identity in the offline table")
+            expected.add_argument("--smiles", help="Independent isomeric reference")
+            expected.add_argument("--inchi")
+            expected.add_argument(
+                "--map", type=Path, help="Reviewed positions for a multi-object scheme"
+            )
+            if action == "trace":
+                continue
+            cmd.add_argument(
+                "--transfer-skeleton",
+                action="store_true",
+                help="Allow coordinate transfer to a verified graph on exact element connectivity, flagged for review",
+            )
+            labels = cmd.add_mutually_exclusive_group()
+            labels.add_argument("--abbreviate", action="append")
+            labels.add_argument(
+                "--expanded", action="store_true", help="Use the expanded structure"
+            )
+            cmd.add_argument("--engine", choices=["auto", "native", "portable"], default="auto")
+            cmd.add_argument("--pixels", type=int, default=1800)
     commands.add_parser("catalog", help="List exact offline aliases and PubChem CIDs")
     look = commands.add_parser(
         "lookup", help="Resolve an exact offline name, or request public candidates"
@@ -67,6 +145,9 @@ def parser():
     )
     srv = commands.add_parser("mcp", help="Run an offline local stdio server")
     srv.add_argument("--root", type=Path, required=True)
+    srv.add_argument(
+        "--inbox", type=Path, help="Opt in to named PDF/image reads in a dedicated folder"
+    )
     srv.add_argument("--engine", choices=["auto", "portable", "native"], default="portable")
     for name, desc in [
         ("draw", "Render into a new folder"),
@@ -85,6 +166,9 @@ def parser():
         cmd.add_argument("--label")
         cmd.add_argument("--note")
         cmd.add_argument("--highlight", help="Substructure SMILES")
+        cmd.add_argument(
+            "--abbreviate", action="append", help="Condense a terminal group, repeat for more"
+        )
         cmd.add_argument("--rotate", type=float)
         cmd.add_argument("--above")
         cmd.add_argument("--below")
@@ -116,7 +200,7 @@ def _figure(args):
             if getattr(args, key) is not None and getattr(args, key) is not False
         }
 
-    extras = fields("label note highlight rotate cyclic")
+    extras = fields("label note highlight rotate cyclic abbreviate")
     modifiers = fields("above below arrow complete")
     if (args.input or args.reaction is not None) and extras:
         raise ValueError("Use item-level labels and settings inside the input spec")
@@ -135,6 +219,78 @@ def _figure(args):
 
 
 def execute(args):
+    if args.command == "recover":
+        from .recover import recover
+
+        return recover(args.input, args.out)
+    if args.command == "setup-paper":
+        from .optics import setup
+
+        return setup(args.jar)
+    if args.command == "paper-schema":
+        from .replica import Blueprint
+
+        return Blueprint.model_json_schema()
+    if args.command == "scan":
+        from .capture import scan
+
+        return scan(args.input, args.out, args.page, args.box, args.dpi)
+    if args.command == "compare":
+        from .compare import compare_files
+
+        return compare_files(
+            args.input, args.drawing, args.out, args.page, args.box, args.dpi, args.tolerance
+        )
+    if args.command in {"replicate", "trace", "annotate"}:
+        from .replica import Blueprint, Region, replicate, trace
+
+        if args.map:
+            if args.command == "replicate" and (
+                args.abbreviate or args.expanded or args.transfer_skeleton
+            ):
+                raise ValueError("Supply these options per molecule in the map")
+            if not args.map.is_file() or args.map.stat().st_size > 2_000_000:
+                raise ValueError("Expected a JSON blueprint under 2 MB")
+            recipe = Blueprint.model_validate_json(args.map.read_text(encoding="utf-8-sig"))
+        else:
+            recipe = Blueprint(
+                molecules=[
+                    Region(
+                        name=args.name,
+                        smiles=args.smiles,
+                        inchi=args.inchi,
+                        abbreviate=[]
+                        if getattr(args, "expanded", False)
+                        else getattr(args, "abbreviate", None),
+                        transfer_skeleton=getattr(args, "transfer_skeleton", False),
+                    )
+                ]
+            )
+        if args.command == "annotate":
+            from .annotations import annotate
+
+            return annotate(
+                args.input,
+                args.out,
+                recipe,
+                page=args.page,
+                box=args.box,
+                dpi=args.dpi,
+                caption_size=args.caption_size,
+            )
+        if args.command == "trace":
+            return trace(args.input, args.out, recipe, page=args.page, box=args.box, dpi=args.dpi)
+        return replicate(
+            args.input,
+            args.out,
+            recipe,
+            page=args.page,
+            box=args.box,
+            dpi=args.dpi,
+            engine=args.engine,
+            resolution=args.pixels,
+            tolerance=args.tolerance,
+        )
     if args.command == "doctor":
         return doctor()
     if args.command == "schema":
@@ -159,7 +315,7 @@ def execute(args):
     if args.command == "mcp":
         from .server import serve
 
-        serve(args.root, args.engine)
+        serve(args.root, args.engine, args.inbox)
         return None
     spec = _figure(args)
     if args.command == "plan":
@@ -174,6 +330,15 @@ def execute(args):
 
 
 def message(exc):
+    if isinstance(exc, ModuleNotFoundError) and exc.name in {
+        "cv2",
+        "pdfplumber",
+        "pypdfium2",
+        "jdk4py",
+    }:
+        from .optics import HELP
+
+        return HELP
     if isinstance(exc, ValidationError):
         return " | ".join(
             ".".join(map(str, e["loc"])) + " " + e["msg"]
@@ -200,4 +365,6 @@ def main(argv=None):
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(encoding="utf-8")
         print(json.dumps(result, indent=2, ensure_ascii=False))
+        if isinstance(result, dict) and result.get("ok") is False:
+            return 3
     return 0

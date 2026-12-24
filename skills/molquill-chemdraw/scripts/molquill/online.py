@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 
 from rdkit import Chem
 
+from . import __version__
 from .chemistry import canonical, parse_smiles
 
 
@@ -24,7 +25,9 @@ def pubchem(query: str) -> list[dict]:
         + key
         + "/property/SMILES,Title,MolecularFormula,InChIKey/JSON"
     )
-    request = Request(url, headers={"User-Agent": "MolQuill/0.1 (public compound lookup)"})
+    request = Request(
+        url, headers={"User-Agent": f"MolQuill/{__version__} (public compound lookup)"}
+    )
     try:
         with urlopen(request, timeout=15) as response:
             raw = response.read(1_000_001)

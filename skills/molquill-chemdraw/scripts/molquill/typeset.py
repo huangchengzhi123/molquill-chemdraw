@@ -15,6 +15,34 @@ class Run:
     script: int = 0  # -1 subscript / +1 superscript
 
 
+def inline_runs(value: str) -> list[Run]:
+    """Opt-in typographic runs for arbitrary labels, with no chemistry inference."""
+    result = []
+    cursor = 0
+    for match in re.finditer(r"([_^])\{([^{}]+)\}", value):
+        literal = value[cursor : match.start()]
+        if "{" in literal or "}" in literal:
+            raise ValueError("Use non-nested _{...} and ^{...} groups")
+        if literal:
+            result.append(Run(literal))
+        result.append(Run(match[2], -1 if match[1] == "_" else 1))
+        cursor = match.end()
+    rest = value[cursor:]
+    if "{" in rest or "}" in rest:
+        raise ValueError("Use non-empty _{...} and ^{...} groups")
+    if rest:
+        result.append(Run(rest))
+    return result
+
+
+def caption_runs(label):
+    if label.markup:
+        return inline_runs(label.text)
+    if label.formula:
+        return formula_runs(label.text)
+    return [Run(label.text)]
+
+
 def formula_runs(value: str) -> list[Run]:
     """H2O, [Fe(CN)6]^3-, CuSO4·5H2O, ^13CH4. Text only, no valence inference."""
     value = value.replace(".", "·").replace("−", "-")

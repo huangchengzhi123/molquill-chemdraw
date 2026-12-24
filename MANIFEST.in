@@ -1,9 +1,12 @@
-include install.py README.zh-CN.md PROMPT.md
+include install.py README.zh-CN.md PROMPT.md index.html
+include tools/bundle_intro.py
+include tools/build_practice.py
 recursive-include examples *.json *.csv
-recursive-include gallery *.md *.png *.cdxml
+recursive-include gallery *.md *.png *.cdxml *.pdf *.json *.svg *.html
 include skills/molquill-chemdraw/SKILL.md
 include skills/molquill-chemdraw/agents/openai.yaml
 include skills/molquill-chemdraw/references/*.md
 include skills/molquill-chemdraw/scripts/*.py
 include tests/test_*.py
+include tests/trace_ui.cjs
 global-exclude *.py[cod]

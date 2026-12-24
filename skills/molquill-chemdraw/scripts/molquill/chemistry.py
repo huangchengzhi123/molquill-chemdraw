@@ -11,6 +11,7 @@ from typing import Any
 from rdkit import Chem, rdBase
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
+from .abbreviations import Group, groups
 from .schema import Figure, Item
 
 MAX_ATOMS = 240
@@ -141,6 +142,7 @@ class Entry:
     warnings: list[str] = field(default_factory=list)
     geometry: dict = field(default_factory=dict)
     expected: str = ""
+    groups: list[Group] = field(default_factory=list)
 
     def summary(self) -> dict[str, Any]:
         result = {
@@ -150,6 +152,8 @@ class Entry:
             "warnings": self.warnings,
         }
         if self.mol is not None:
+            if self.groups:
+                result["abbreviations"] = [g.label for g in self.groups]
             result.update(
                 smiles=self.expected,
                 atoms=self.mol.GetNumAtoms(),
@@ -208,6 +212,7 @@ def resolve(item: Item) -> Entry:
     check_scope(mol)
     mol.SetIntProp("_MolFileChiralFlag", 1)
     entry = Entry(item, mol, source, CalcMolFormula(mol, True, False), expected=canonical(mol))
+    entry.groups = groups(mol, item.abbreviate)
     if item.molblock and "V2000" in item.molblock and "@" in entry.expected:
         flags = [line[12:15].strip() for line in item.molblock.splitlines() if "V2000" in line]
         if flags != ["1"]:
@@ -264,6 +269,23 @@ def prepare(spec: Figure) -> list[Entry]:
 
 def balance(spec: Figure, entries: list[Entry]) -> list[dict]:
     """Inventory all explicitly drawn components, including hydrogen, isotope and charge."""
+    if spec.canvas:
+        from .schema import Step
+
+        rows = [r for r in spec.canvas.lines if r.reactants]
+        if not rows:
+            return []
+        checks = []
+        for n, r in enumerate(rows, 1):
+            step = Step(
+                reactants=[entries[i].item for i in r.reactants if 0 <= i < len(entries)],
+                products=[entries[i].item for i in r.products if 0 <= i < len(entries)],
+            )
+            if any(i < 0 or i >= len(entries) for i in r.reactants + r.products):
+                raise ValueError("Reaction role index outside the canvas")
+            row = balance(Figure(steps=[step]), [entries[i] for i in r.reactants + r.products])[0]
+            checks.append({**row, "step": n})
+        return checks
     checks = []
     start = 0
     for n, step in enumerate(spec.steps or [], 1):

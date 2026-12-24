@@ -95,6 +95,7 @@ class Shape:
     y: float
     color: str
     tag: str = ""
+    end_y: float | None = None
 
 
 @dataclass
@@ -114,6 +115,9 @@ class Page:
     shapes: list[Shape] = field(default_factory=list)
     graphs: list[Structure] = field(default_factory=list)
     steps: list[dict] = field(default_factory=list)
+    spacing: float = 18
+    margin: float = 0.087
+    font_name: str = "Arial"
 
     def text(self, x, y, runs, size, color, bold=False, left=False, tag=""):
         if runs:
@@ -171,6 +175,11 @@ def _cell(entry, spec, t):
         lo, hi = coords.min(axis=0), coords.max(axis=0)
         lo -= 0.16 * b
         hi += 0.16 * b
+        for group in entry.groups:
+            x, _ = coords[group.anchor]
+            halo = text_width([Run(group.label)], t.font) + b * 0.15
+            lo[0] = min(lo[0], x - halo)
+            hi[0] = max(hi[0], x + halo)
         for i, atom in enumerate(entry.mol.GetAtoms()):
             if (
                 atom.GetAtomicNum() == 6

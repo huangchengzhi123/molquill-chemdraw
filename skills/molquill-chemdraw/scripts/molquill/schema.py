@@ -11,7 +11,7 @@ Backend = Literal["auto", "portable", "native"]
 
 
 class Spec(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def safe_text(self) -> Self:
@@ -36,6 +36,11 @@ class Item(Spec):
     highlight: Input | None = Field(None, description="Colour matches of this SMILES substructure")
     rotate: float = Field(0, ge=-360, le=360)
     keep_2d: bool = Field(False, description="Reuse input 2D orientation from a molblock")
+    abbreviate: list[OneLine] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Exact terminal group labels, e.g. OAc and COOH",
+    )
 
     @model_validator(mode="after")
     def single_source(self) -> Self:
@@ -46,12 +51,78 @@ class Item(Spec):
             raise ValueError("cyclic only applies to a peptide sequence")
         if self.keep_2d and not self.molblock:
             raise ValueError("keep_2d requires a 2D molblock")
-        if self.formula and (self.highlight or self.rotate):
+        if self.formula and (self.highlight or self.rotate or self.abbreviate):
             raise ValueError("A text formula has no graph to highlight or rotate")
         return self
 
 
 Items = Annotated[list[Item], Field(min_length=1, max_length=48)]
+
+Point = Annotated[list[float], Field(min_length=2, max_length=2)]
+AtomPair = Annotated[list[Annotated[int, Field(ge=0, le=239)]], Field(min_length=2, max_length=2)]
+HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
+
+
+class Pose(Spec):
+    """One x,y pair per RDKit atom in input order, in points from the upper left."""
+
+    points: list[Point] = Field(min_length=1, max_length=240)
+    wedge_bonds: list[AtomPair] = Field(default_factory=list, max_length=160)
+    aromatic_doubles: list[AtomPair] = Field(default_factory=list, max_length=200)
+
+
+class Caption(Spec):
+    at: Point
+    text: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    size: float = Field(default=10, ge=1, le=140)
+    bold: bool = False
+    left: bool = False
+    color: HexColor = "#000000"
+    formula: bool = False
+    markup: bool = False
+
+    @model_validator(mode="after")
+    def text_mode(self):
+        if self.markup and self.formula:
+            raise ValueError("Use either formula or inline script markup for one caption")
+        if self.markup:
+            from .typeset import inline_runs
+
+            inline_runs(self.text)
+        return self
+
+
+class Vector(Spec):
+    start: Point
+    end: Point
+    kind: Literal["rule", "forward", "equilibrium", "resonance"] = "forward"
+    color: HexColor = "#000000"
+    reactants: list[int] = Field(default_factory=list, max_length=48)
+    products: list[int] = Field(default_factory=list, max_length=48)
+
+    @model_validator(mode="after")
+    def references(self) -> Self:
+        if bool(self.reactants) != bool(self.products) or (self.kind == "rule" and self.reactants):
+            raise ValueError("Specify both molecular sides of a reaction arrow, or neither")
+        if self.start == self.end:
+            raise ValueError("A line must have nonzero length")
+        return self
+
+
+class Canvas(Spec):
+    """Editable, source-positioned plate with a common physical style."""
+
+    width: float = Field(gt=0, le=2400)
+    height: float = Field(gt=0, le=2400)
+    bond: float = Field(default=14.4, ge=3, le=120)
+    stroke: float = Field(default=0.6, ge=0.06, le=9)
+    font: float = Field(default=9.6, ge=1, le=120)
+    spacing: float = Field(default=18, ge=5, le=36)
+    margin: float = Field(default=0.087, ge=0.01, le=0.3)
+    font_name: Literal["Arial", "Helvetica", "Times New Roman", "Calibri", "Verdana"] = "Arial"
+    poses: list[Pose] = Field(min_length=1, max_length=48)
+    captions: list[Caption] = Field(default_factory=list, max_length=200)
+    lines: list[Vector] = Field(default_factory=list, max_length=120)
 
 
 class Step(Spec):
@@ -81,6 +152,7 @@ class Figure(Spec):
         False, description="Colour atoms and bonds outside the aligned scaffold"
     )
     show_formula: bool = False
+    canvas: Canvas | None = None
 
     def items(self) -> list[Item]:
         return self.molecules or [
@@ -93,6 +165,20 @@ class Figure(Spec):
             raise ValueError("Choose either molecules or steps")
         if self.steps and self.columns:
             raise ValueError("columns is a grid option")
+        if self.canvas:
+            if not self.molecules or len(self.molecules) != len(self.canvas.poses):
+                raise ValueError("A canvas requires one pose per molecule")
+            if (
+                self.title
+                or self.subtitle
+                or self.align
+                or self.columns
+                or self.show_formula
+                or any(
+                    i.formula or i.rotate or i.keep_2d or i.label or i.note for i in self.molecules
+                )
+            ):
+                raise ValueError("Canvas positions and captions replace grid layout options")
         if self.highlight_changes and not self.align:
             raise ValueError("highlight_changes requires align")
         if len(self.items()) > 48:

@@ -1,0 +1,47 @@
+{
+  "atlas": {
+    "rdkit": "2026.09.3",
+    "png": "17730320199bd7c5857da064cceb9d420f8b672b0ef9892f912914a92b24eeb1",
+    "cdxml": "a9e900bfedaf9e7fbeb00a5b140e63747d647f8a58f8786a50ff5f56ab944632"
+  },
+  "chinese": {
+    "rdkit": "2026.09.3",
+    "png": "49132432766be612b8f7f0b10a0b6a7f07e3788707ce8c9ba2e416b554ba257c",
+    "cdxml": "3bb8d0da04f1d9c73fa041293e32f46db505a2637850c62cd75d0dd3e5ca4338"
+  },
+  "formula": {
+    "rdkit": "2026.09.3",
+    "png": "a7cbb824da81c734bf614bf41e47bc9ce91b57640d2d963a91811a8cc3b5e764",
+    "cdxml": "4d07cb7550077081bc262844fd73e9b4769d0898c0f53c0bd83e130803b3906f"
+  },
+  "ions": {
+    "rdkit": "2026.09.3",
+    "png": "7528349ed8565a1822e5f8c3c80ef6deffa42dbb592597be24c32dbe9876ca7c",
+    "cdxml": "bc28445ea1f42790758a50db4a3f6e342ddc6364dce256f22e5ded52130b0893"
+  },
+  "peptide": {
+    "rdkit": "2026.09.3",
+    "png": "abbd2c3852de14c18e46b7c9738c0a88c736e3e9620f58ae49349743feeca7a0",
+    "cdxml": "f22b528bcee611d101a90fcf0a9b7e9395bfa388020d1eb5098b76c20565e905"
+  },
+  "reaction": {
+    "rdkit": "2026.09.3",
+    "png": "e7046a5c4b73b018e30f8d8f8c478b11de03b9c34a2b1bcfc6450312648c33fb",
+    "cdxml": "65f803f784fca3a451468180edabe53fb513aa5aed55dabbb5d4e37b8fd400c1"
+  },
+  "route": {
+    "rdkit": "2026.09.3",
+    "png": "ccf062556a14a243363bd41bbf770fdb0c978d109793ab2164fbe956160b3ed7",
+    "cdxml": "2833a9afcaf6fc10c3578c0888a0817d93e3faa95b6ab0f4c2557723a84df85c"
+  },
+  "series": {
+    "rdkit": "2026.09.3",
+    "png": "97398965d1a56a4e26a60885504d6bebba7eb6570d1bd72bb0046f98c1203407",
+    "cdxml": "7bb64ec2e24dada1791c9de7dcdf0b7d503b9c9efd8678b06e78b5966ca2b738"
+  },
+  "stereo": {
+    "rdkit": "2026.09.3",
+    "png": "1e17281268aa55e208ba6a4833b9934485d5dd8a921117da4238185b0e71b7b9",
+    "cdxml": "17ffc0cb58d343a01b79898ee32b8d0678c2dec2cbee69bb9399bfd9592e5308"
+  }
+}

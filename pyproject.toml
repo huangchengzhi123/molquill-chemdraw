@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "molquill-chemdraw"
-version = "0.1.0"
+version = "0.2.0"
 description = "Editable chemistry figures with stereo checks, a ChemDraw bridge, an Agent Skill and local MCP tools."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,7 +21,17 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.18,<2"]
-dev = ["pytest>=8", "ruff>=0.9", "pyyaml>=6", "mcp>=1.18,<2"]
+paper = [
+    "pdfplumber>=0.11.5,<0.12",
+    "pypdfium2>=4.30,<6",
+    "opencv-python-headless>=4.10,<6",
+    "jdk4py>=21,<22",
+]
+dev = [
+    "pytest>=8", "ruff>=0.9", "pyyaml>=6", "mcp>=1.18,<2", "reportlab>=4",
+    "pdfplumber>=0.11.5,<0.12", "pypdfium2>=4.30,<6",
+    "opencv-python-headless>=4.10,<6", "jdk4py>=21,<22",
+]
 
 [project.scripts]
 molquill = "molquill.cli:main"
@@ -40,7 +50,10 @@ molquill = ["names.json"]
 [tool.pytest.ini_options]
 pythonpath = ["skills/molquill-chemdraw/scripts"]
 testpaths = ["tests"]
-markers = ["native: uses a dedicated idle Windows ChemDraw installation"]
+markers = [
+    "native: uses a dedicated idle Windows ChemDraw installation",
+    "optical: needs a verified MolVec JAR and paper extra",
+]
 
 [tool.ruff]
 line-length = 100

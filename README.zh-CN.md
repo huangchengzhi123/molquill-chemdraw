@@ -1,6 +1,8 @@
+![MolQuill · 让文献中的结构式重新可编辑](gallery/cover.svg)
+
 # MolQuill · ChemDraw 化学绘图助手
 
-[English](README.md) · [九组可编辑图例](gallery/README.md) · [下载发行包](https://github.com/huangchengzhi123/molquill-chemdraw/releases) · [图稿参数](skills/molquill-chemdraw/references/figures.md) · [MIT 许可](LICENSE)
+[English](README.md) · [互动介绍页](index.html) · [一页介绍 PDF，内附 CDXML](gallery/overview.pdf) · [九组可编辑图例](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [图稿参数](skills/molquill-chemdraw/references/figures.md) · [MIT 许可](LICENSE)
 
 用中文描述要画的图，让 AI 调用本地绘图程序。**画完后可以在 ChemDraw 里选中并修改原子、化学键、箭头和文字。** 每次生成 CDXML、SVG、PNG 和检查报告。在已激活的 Windows ChemDraw 上，还可以自动保存原生 CDX，关闭后重新打开，核对结构和立体化学。
 
@@ -19,6 +21,8 @@ git clone https://github.com/huangchengzhi123/molquill-chemdraw.git
 cd molquill-chemdraw
 ```
 
+想先体验一下，可以下载完整仓库，在解压后的文件夹中双击 `index.html`。页面可以放大图稿、拖动比较重绘前后、下载 CDXML、复制中文指令。执行 `python tools/bundle_intro.py 介绍页.html` 可以把它打包成一个离线文件。
+
 ### 方式一 · 让 AI 直接画图
 
 以 Codex 为例，运行一条安装命令。
@@ -26,6 +30,8 @@ cd molquill-chemdraw
 ```sh
 python install.py --client codex --scope user
 ```
+
+需要从文献截图和 PDF 识别结构时，在命令末尾加 `--paper`。已装好此版本的人可进入技能目录，执行 `python scripts/setup_env.py --paper`。下载依赖和校验识别引擎只需要在安装时进行。
 
 安装程序会在技能目录里创建独立 Python 环境并自检。重新打开客户端或开启新会话后，输入下面这句话。
 
@@ -67,6 +73,52 @@ molquill check drawings/series
 
 每次指定一个新输出文件夹。`figure.svg` 适合缩放排版，`figure.png` 方便直接预览，`source.json` 用于复现输入，`report.json` 记录结构、电荷、立体化学、反应平衡、排版提醒与文件校验值。中文图注需要系统安装支持中文的字体。
 
+## 用一张论文图试试
+
+![独立 PDF 样张重绘出的水杨酸和阿司匹林](gallery/redraw.png)
+
+[原始 PDF](gallery/reference.pdf) · [分子选框与标签](gallery/recipe.json) · [重绘 CDXML](gallery/replica.cdxml) · [逐像素叠印](gallery/overlay.png) · [差异图](gallery/differences.png)
+
+在项目目录、独立 Python 环境中复现实例。
+
+```sh
+python -m pip install ".[paper]"
+molquill setup-paper
+molquill recover --input gallery/overview.pdf --out drawings/attachments
+molquill scan --input gallery/reference.pdf --out drawings/scan
+molquill replicate --input gallery/reference.pdf --map gallery/recipe.json --out drawings/trace
+molquill check drawings/trace
+```
+
+这里有两份不同的 PDF。一页介绍 `overview.pdf` 内附两份可直接提取的 CDXML。独立样张 `reference.pdf` 只含绘图和文字，用于试验从零重绘。
+
+**处理自己的论文时**，可以直接把下面的指令交给能运行此技能的 AI。
+
+> 用 MolQuill 重绘我提供的论文第 3 页 Scheme 1。优先检查是否附带原始 CDX 或 CDXML。逐个框选分子，保留原方向、末端缩写、箭头、文字和编号。用我提供的异构 SMILES 核对，标出有分歧的手性中心和双键。交付可编辑文件、预览和原图对照页，列出需要人工核对的地方。
+
+1. 用 `molquill recover --input paper.pdf --out recovered` 检查 PDF 附件。附带的原始 CDX 或 CDXML 可逐字节导出。先核对它对应的图号，再决定是否使用。
+2. 没有原始结构文件时，执行 `molquill scan --input paper.pdf --page 3 --out sheet`。打开 `sheet/map.html`，拖出分子框，局部排除相邻图形，放置箭头和图注，导出 `recipe.json`。此文件会记录页码、裁剪范围和原文件指纹。
+3. 执行 `molquill replicate --input paper.pdf --map recipe.json --out replica`。只有一个清楚结构的截图也可以直接传给 `replicate`，用 `--smiles`、`--inchi` 或 `--name` 提供独立参照。
+4. 先看 `replica/recognition.json`，再打开 `replica/review.html`。若多个识别结果不一致且缺少参照，或全部与参照不符，程序会保留证据并暂停出图。只有部分候选与给定结构一致时会生成待复核图稿。请核对每根楔形键、双键几何、缩写、电荷和上下标。
+
+**怎样理解相似度？** 在这份原创样张上，两个分子都通过了 ChemDraw 原生 CDX 回读。将墨迹长边统一为 1,200 像素后，允许 3 像素偏差的笔画 F1 为 **0.999**，严格墨迹交并比为 **0.788**。[实测记录](gallery/comparison.json)只适用于这张样图。图形再相似也可能画错一个手性中心，不能把分数当成化学准确率。详见[复刻工作流和参数说明](skills/molquill-chemdraw/references/paper.md)。
+
+### 多行反应式的箭头与文字
+
+先在 `map.html` 框出各个分子并导出 `recipe.json`。再执行 `molquill annotate --input paper.pdf --map recipe.json --out labels`。打开新目录中的 `guide.png` 和 `map.html`，核对箭头、文字框和图号。程序能从可读取的 PDF 文字层提取题注。扫描件或已转为轮廓的文字会留空，可对照原图补全。勾选手动上下标后，可输入 `Ac_{2}O` 或 `k^{obs}`。这些是可编辑文字，化学计量核查只使用明确给出的分子。核实反应物和产物后再关联箭头。
+
+### 原图太模糊，怎么保留分子的朝向？
+
+已有可靠的结构时，可以绕过图像识别。下载[左旋多巴定位练习](gallery/practice.html)，双击打开，选中 0 号氮和 7 号氧，分别在原图上点出对应位置。点击“拟合剩余原子”，检查并修正其余位置，导出 `traced.json`。练习页内也能保存原图。
+
+```sh
+molquill trace --input gallery/levodopa.png --name levodopa --out drawings/points
+molquill replicate --input gallery/levodopa.png --map traced.json --out drawings/placed
+molquill check drawings/placed
+```
+
+第一条命令会新建 `trace.html`，处理自己的图片时换成相应的文件名、已核实的名称或异构 SMILES。两个以上的定位点可用于等比缩放、平移和旋转。姿势不同的分子可以逐原子定位。报告保留哪些位置来自手动指定，哪些来自拟合。原文件或原子顺序改变时会暂停，要求重新核对。定位图稿都会标为待复核。
+
 ## 可以画什么
 
 ![含共同苯甲酰骨架的两步反应图](gallery/route.png)
@@ -91,13 +143,15 @@ molquill draw --formula "CuSO4·5H2O" --style lecture --out drawings/hydrate
 
 在虚拟环境执行 `python -m pip install ".[mcp]"`，把 `molquill mcp --root /绝对路径/绘图输出 --engine portable` 设为客户端的本地 stdio 启动命令。若客户端无法访问虚拟环境，使用可执行文件的绝对路径。用技能安装器时加 `--mcp`，之后可在技能目录执行 `python scripts/setup_env.py --config /绝对路径/绘图输出` 生成 JSON 配置片段。Windows 路径可写成 `D:/ChemFigures`。
 
-通过 [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) 提供六个工具，分别用于自检、查名、预检、出图、复核、预览。它们叫 `molquill_status`、`lookup_compound`、`plan_figure`、`draw_figure`、`check_figure` 和 `preview_figure`。客户端只能传入结构数据和新文件夹名，只能回看本次连接新建的图。服务不开放 HTTP 端口，不提供联网查名。预览工具会将图像返回给调用方，AI 客户端可能在云端处理提示词和工具结果。
+通过 [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) 默认提供六个工具，分别用于自检、查名、预检、出图、复核、预览。它们叫 `molquill_status`、`lookup_compound`、`plan_figure`、`draw_figure`、`check_figure` 和 `preview_figure`。客户端只能回看本次连接新建的图。
+
+若要处理文献，先安装 `python -m pip install ".[mcp,paper]"` 并执行 `molquill setup-paper`。启动本地服务时可选加 `--inbox 专用输入目录`，增加七个工具，分别为 `recover_reference`、`scan_reference`、`annotate_reference`、`trace_reference`、`preview_reference`、`replicate_figure` 和 `preview_differences`。只把同意该客户端读取的副本放进去。服务不开放 HTTP 端口，不提供联网查名。提取的题注默认保存在本地，只有指定 `include_text` 才随标注数据返回。预览图可能包含可读文字，AI 客户端可能在云端处理这些数据。
 
 只能对话的 AI 可以使用[通用提示词](PROMPT.md)生成绘图 JSON，再用本地命令行绘制。没有本地工具权限的聊天窗口无法直接操作桌面软件。
 
 ## 验证范围
 
-回读核对的是输入结构在导出后是否保真。实际样品身份、反应能否发生和收率都需要独立证据。仅给出 `C2H6O` 时按分子式排版，因为乙醇和二甲醚都符合这一分子式。肽序列默认游离端标准 L 型氨基酸，`--cyclic` 表示头尾成酰胺环。非标准残基、端基修饰或其他闭环方式请给出明确结构。未指定的立体化学保持未定。当前版本不自动识别照片，不覆盖复杂配位、自由基机理、Markush 通式与增强立体化学分组。
+回读核对的是输入结构在导出后是否保真。实际样品身份、反应能否发生和收率都需要独立证据。仅给出 `C2H6O` 时按分子式排版，因为乙醇和二甲醚都符合这一分子式。肽序列默认游离端标准 L 型氨基酸，`--cyclic` 表示头尾成酰胺环。非标准残基、端基修饰或其他闭环方式请给出明确结构。未指定的立体化学保持未定。图像识别使用 [MolVec](https://github.com/ncats/molvec)，优先使用清晰、深色笔画的结构图。复杂配位、自由基机理、Markush 通式与增强立体化学分组超出本版验证范围。
 
 开发者可运行 `python -m pip install ".[dev]"` 和 `python -m pytest -q`。在 Windows 上保存工作并正常退出 ChemDraw 后，可在 PowerShell 设置 `$env:MOLQUILL_TEST_NATIVE="1"` 再跑原生测试。本版使用 Python 3.12 和 ChemDraw 23.1.1.3 做过原生导出回读，另有五种客户端的目录安装测试和真实 MCP stdio 通信测试。目录测试无法代表每个客户端都实际启动并调用过。
 

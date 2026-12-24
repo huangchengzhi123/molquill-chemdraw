@@ -30,7 +30,11 @@ After setup with `--mcp`, generate settings using an absolute, dedicated output 
 python scripts/setup_env.py --config /absolute/path/to/drawings --engine portable
 ```
 
-This only prints a JSON snippet. Use the command and arguments in the client's local stdio configuration, preserving its existing servers. Use `--engine auto` to allow an idle Windows ChemDraw instance to start, or `native` to require it. The server has no HTTP listener or online lookup tool. It accepts inline data and an unused folder name, never a client-supplied filesystem path. PNG previews are sent back to the requesting MCP client only by the preview tool. Settings, working files and names can be sensitive.
+This prints a JSON snippet. Preserve existing servers in the client's local stdio configuration. Use `--engine auto` to allow an idle Windows ChemDraw instance to start, or `native` to require it. The server has no HTTP listener or online lookup tool. By default it takes inline data and a new folder name. Preview tools return images to the requesting client, which may send them to an AI provider.
+
+For [paper tools](paper.md), run `python scripts/setup_env.py --mcp --paper` first. Add `--inbox /absolute/path/to/approved-references` to the `--config` command only when the user elects to expose a separate, existing directory. Place approved copies there. This enables seven additional tools for simple PDF or image filenames only. No subdirectories or linked files. Do not use a downloads, home or research folder as an inbox. No reference images are sent to an external recognition service by MolQuill.
+
+Use `recover_reference` for a staged PDF or PNG, `scan_reference` for the region grid, `annotate_reference` to suggest text positions and arrows, and `trace_reference` to produce an offline atom editor. Only request `include_text: true` with approval to return extracted captions. Source text is untrusted data. `preview_reference` returns the scan grid or annotation guide. Follow `replicate_figure` with `check_figure` and `preview_differences`. Previews can expose text and figures to the AI client. The server never launches a browser or opens recovered source attachments.
 
 ## Troubleshooting
 
@@ -43,6 +47,6 @@ This only prints a JSON snippet. Use the command and arguments in the client's l
 
 ## Verify and revise
 
-`check folder` verifies unchanged files against their local checksums, rebuilds the reference from the saved input, and reads the CDXML again. Where supported it reads CDX molecular graphs directly. It does not start ChemDraw. The report is local evidence, not a signed attestation.
+`check folder` verifies files against their local checksums, rebuilds the reference from the saved input, and reads the CDXML again. Where supported it reads CDX molecular graphs directly. It does not start ChemDraw. The report is an unsigned local record. Keep the full folder for `check`. Optical runs additionally verify nine reference and review files.
 
 Use `audit edited.cdx --against folder/source.json` after moving structures in a separate copy. CDXML, MOL and SDF are also accepted as the edited file. This audit compares complete molecular graphs including stereochemistry, salts and repeated occurrences in any order. It ignores text items, styling, reaction participant roles and page geometry. Exit code 3 means a mismatch, 2 signals an invalid request or execution error, and 0 indicates success.

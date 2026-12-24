@@ -3,6 +3,7 @@
 import io
 import math
 import re
+from dataclasses import replace
 from xml.etree import ElementTree as ET
 
 import resvg_py
@@ -11,6 +12,7 @@ from rdkit import Chem
 from rdkit.Chem.Draw import rdMolDraw2D as Draw
 from rdkit.Geometry import Point2D
 
+from .abbreviations import abbreviated_view
 from .cdxml import molecular_graph, rgb
 from .layout import Page
 from .verify import Mismatch
@@ -20,7 +22,7 @@ ET.register_namespace("", NS)
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 
-def _molecule(target, graph, theme):
+def _molecule(target, graph, theme, spacing=18, margin=0.087):
     e = graph.entry
     # Draw at a known physical scale. Do not rescale smaller molecules to fill their slot.
     unit = 72
@@ -29,6 +31,7 @@ def _molecule(target, graph, theme):
         b = mol.GetBondWithIdx(idx)
         b.SetStereo(Chem.BondStereo.STEREOANY)
         b.SetBondDir(Chem.BondDir.EITHERDOUBLE)
+    mol, atom_ids, bond_ids = abbreviated_view(mol, e.groups)
     extent = max(abs(mol.GetConformer().GetPositions()[:, :2].flatten()), default=0) + 3
     size = math.ceil(extent) * 2 * unit
     drawer = Draw.MolDraw2DSVG(size, size)
@@ -37,10 +40,15 @@ def _molecule(target, graph, theme):
     opts.prepareMolsBeforeDrawing = False
     opts.includeMetadata = False
     opts.padding = 0
-    opts.fixedFontSize = round(theme.font * unit * 1.5 / theme.bond)
+    # Match printed cap heights, leaving the editable point size unchanged.
+    # The default RDKit vector font has smaller capitals than Arial at equal nominal sizes.
+    nominal = theme.font * 1.125
+    opts.fixedFontSize = round(nominal * unit * 1.5 / theme.bond)
+    opts.maxFontSize = max(40, opts.fixedFontSize)
+    opts.baseFontSize = 1.5 * nominal / theme.bond
     opts.bondLineWidth = theme.width * unit * 1.5 / theme.bond
-    opts.additionalAtomLabelPadding = 0.035
-    opts.multipleBondOffset = 0.175
+    opts.additionalAtomLabelPadding = margin * 0.035 / 0.087
+    opts.multipleBondOffset = spacing * 0.175 / 18
     opts.useBWAtomPalette()
     opts.updateAtomPalette({z: rgb(theme.atom(z)) for z in range(1, 119)})
     r = size / (unit * 2)
@@ -57,8 +65,8 @@ def _molecule(target, graph, theme):
         cls = shape.get("class", "")
         kind, _, num = cls.split(" ")[0].partition("-")
         if kind == "bond":
-            color = theme.highlight if int(num) in e.marked_bonds else theme.ink
-        elif kind == "atom" and int(num) in e.marks:
+            color = theme.highlight if bond_ids[int(num)] in e.marked_bonds else theme.ink
+        elif kind == "atom" and atom_ids[int(num)] in e.marks:
             color = theme.highlight
         elif not cls:
             color = theme.ink
@@ -120,12 +128,18 @@ def portable(page: Page) -> bytes:
         viewBox=f"0 0 {page.width} {page.height}",
     )
     for graph in page.graphs:
-        _molecule(root, graph, page.theme)
+        _molecule(root, graph, page.theme, page.spacing, page.margin)
     for shape in page.shapes:
+        target = root
+        if shape.end_y is not None and (shape.end_y != shape.y or shape.end < shape.start):
+            dx, dy = shape.end - shape.start, shape.end_y - shape.y
+            angle = math.degrees(math.atan2(dy, dx))
+            target = ET.SubElement(root, "g", transform=f"rotate({angle} {shape.start} {shape.y})")
+            shape = replace(shape, end=shape.start + math.hypot(dx, dy), end_y=None)
         if shape.kind == "rule":
-            _line(root, shape.start, shape.end, shape.y, page.theme.width * 0.68, shape.color)
+            _line(target, shape.start, shape.end, shape.y, page.theme.width * 0.68, shape.color)
         else:
-            _arrow(root, shape, page.theme)
+            _arrow(target, shape, page.theme)
     for text in page.labels:
         tx = ET.SubElement(
             root,
@@ -134,7 +148,7 @@ def portable(page: Page) -> bytes:
             y=f"{text.y:.3f}",
             fill=text.color,
             **{
-                "font-family": "Arial, Liberation Sans, DejaVu Sans, Microsoft YaHei, sans-serif",
+                "font-family": f"{page.font_name}, Liberation Sans, DejaVu Sans, Microsoft YaHei, sans-serif",
                 "font-weight": "bold" if text.bold else "normal",
                 "font-size": f"{text.size:.3f}",
                 "text-anchor": "start" if text.left else "middle",
@@ -150,6 +164,25 @@ def portable(page: Page) -> bytes:
                 **{"font-size": f"{text.size * (0.74 if run.script else 1):.3f}"},
             ).text = run.value
             baseline = shift
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def trim_canvas(svg: bytes, page: Page) -> bytes:
+    """Tighten only the portable SVG viewBox. Preserve every canvas coordinate."""
+    root = ET.fromstring(svg)
+    probe, _ = raster(svg, 1600)
+    with Image.open(io.BytesIO(probe)) as im:
+        bounds = ImageChops.difference(
+            im.convert("RGB"), Image.new("RGB", im.size, "white")
+        ).getbbox()
+        x, y, u, v = bounds
+        sx, sy = page.width / im.width, page.height / im.height
+    pad = page.theme.bond * 0.8
+    x0, y0 = max(0, x * sx - pad), max(0, y * sy - pad)
+    w, h = min(page.width, u * sx + pad) - x0, min(page.height, v * sy + pad) - y0
+    root.set("viewBox", f"{x0:.5f} {y0:.5f} {w:.5f} {h:.5f}")
+    root.set("width", f"{w:.5f}pt")
+    root.set("height", f"{h:.5f}pt")
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
