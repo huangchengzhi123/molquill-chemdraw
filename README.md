@@ -14,6 +14,8 @@ Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. 
 
 ## Get started
 
+**Version 0.2.1** fixes a timeout when a Windows MCP client and the ChemDraw export worker share standard input. The regression suite exercises both direct drawing and paper reconstruction through real stdio sessions with ChemDraw. For an existing 0.2.0 installation, back up the skill and update the skill source files from this version. The dependencies are unchanged.
+
 Use Python 3.11+ and pip 22.3+ with wheels available for your platform. The first setup downloads dependencies. A normal drawing job runs locally. No API key is required.
 
 ```sh

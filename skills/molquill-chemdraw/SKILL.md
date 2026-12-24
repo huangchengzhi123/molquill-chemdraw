@@ -3,7 +3,7 @@ name: molquill-chemdraw
 description: Draw, reconstruct and check editable ChemDraw CDXML and native Windows CDX with SVG and PNG previews. Use for chemical structures, reaction schemes, matched series, peptides, formula typography, or redrawing a paper figure from a PDF, screenshot or original chemical file. 适用于自动画化学结构式、文献复刻、论文图片转 ChemDraw、反应式、同骨架对比、环肽和分子式排版。
 license: MIT
 metadata:
-  version: "0.2.0"
+  version: "0.2.1"
   python: ">=3.11"
 ---
 

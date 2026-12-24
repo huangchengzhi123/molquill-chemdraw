@@ -58,13 +58,22 @@ def test_inbox_boundaries(tmp_path):
         reference(folder, ok.name)
 
 
-@pytest.mark.parametrize("job", ["manual", pytest.param("optical", marks=pytest.mark.optical)])
-def test_stdio_with_inbox(tmp_path, job):
+@pytest.mark.parametrize(
+    "job,engine",
+    [
+        ("manual", "portable"),
+        pytest.param("optical", "portable", marks=pytest.mark.optical),
+        pytest.param("optical", "native", marks=[pytest.mark.optical, pytest.mark.native]),
+    ],
+)
+def test_stdio_with_inbox(tmp_path, job, engine):
     pytest.importorskip("cv2")
     pytest.importorskip("pypdfium2")
     pytest.importorskip("mcp")
     if job == "optical" and not status()["installed"]:
         pytest.skip("Needs MolVec")
+    if engine == "native" and os.environ.get("MOLQUILL_TEST_NATIVE") != "1":
+        pytest.skip("Native opt-in required")
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -88,7 +97,16 @@ def test_stdio_with_inbox(tmp_path, job):
     async def run():
         params = StdioServerParameters(
             command=sys.executable,
-            args=[str(RUNNER), "mcp", "--root", str(output), "--inbox", str(inbox)],
+            args=[
+                str(RUNNER),
+                "mcp",
+                "--root",
+                str(output),
+                "--inbox",
+                str(inbox),
+                "--engine",
+                engine,
+            ],
         )
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
@@ -116,6 +134,11 @@ def test_stdio_with_inbox(tmp_path, job):
             for tool, args in calls:
                 res = await session.call_tool(tool, args)
                 assert not res.isError, res
+                if tool == "replicate_figure":
+                    trial = json.loads(res.content[0].text)
+                    assert trial["engine"] == engine
+                    if engine == "native":
+                        assert trial["checks"]["native"]["binary_graph_check"]
                 if tool == "recover_reference":
                     assert (
                         "SMILES" not in res.content[0].text
@@ -150,4 +173,4 @@ def test_stdio_with_inbox(tmp_path, job):
                 "suggest",
             ]
 
-    asyncio.run(asyncio.wait_for(run(), timeout=90))
+    asyncio.run(asyncio.wait_for(run(), timeout=180 if engine == "native" else 90))

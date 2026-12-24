@@ -84,15 +84,19 @@ def test_mcp_rejects_unsafe_output_names(tmp_path):
     assert destination(tmp_path.resolve(), "氨基酸_1").name == "氨基酸_1"
 
 
-def test_stdio(tmp_path):
+@pytest.mark.parametrize("engine", ["portable", pytest.param("native", marks=pytest.mark.native)])
+def test_stdio(tmp_path, engine):
     pytest.importorskip("mcp")
+    if engine == "native" and os.environ.get("MOLQUILL_TEST_NATIVE") != "1":
+        pytest.skip("Native opt-in required")
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
     async def exchange():
         params = StdioServerParameters(
             command=sys.executable,
-            args=[str(SKILL / "scripts" / "draw.py"), "mcp", "--root", str(tmp_path)],
+            args=[str(SKILL / "scripts" / "draw.py"), "mcp", "--root", str(tmp_path)]
+            + (["--engine", "native"] if engine == "native" else []),
         )
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
@@ -116,6 +120,12 @@ def test_stdio(tmp_path):
             ]:
                 res = await session.call_tool(name, args)
                 assert not res.isError, res
+                if name == "draw_figure":
+                    result = json.loads(res.content[0].text)
+                    assert result["engine"] == engine
+                    if engine == "native":
+                        assert result["checks"]["native"]["binary_graph_check"]
+                        assert (tmp_path / "demo/figure.cdx").is_file()
                 if name == "preview_figure":
                     assert res.content[0].type == "image"
                     assert res.content[0].mimeType == "image/png"
@@ -128,4 +138,4 @@ def test_stdio(tmp_path):
                 assert (await session.call_tool(name, args)).isError
             assert sorted(p.name for p in tmp_path.iterdir()) == ["demo"]
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=60))
+    asyncio.run(asyncio.wait_for(exchange(), timeout=150 if engine == "native" else 60))

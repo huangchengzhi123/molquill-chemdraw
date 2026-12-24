@@ -111,6 +111,9 @@ def export(folder: Path, single: bool, timeout=90):
                 "one" if single else "many",
             ],
             timeout=timeout,
+            # The MCP transport may already be blocking on its input pipe.
+            # A worker never needs that stream and must not inherit it.
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
