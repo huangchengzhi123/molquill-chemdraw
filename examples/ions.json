@@ -1,0 +1,9 @@
+{
+  "title": "Ions and isotopes",
+  "columns": 3,
+  "molecules": [
+    {"smiles":"CC(=O)[O-].[Na+]", "label":"Sodium acetate"},
+    {"smiles":"[NH3+][C@@H](C)C(=O)[O-]", "label":"L-Alanine", "note":"Zwitterion"},
+    {"smiles":"[13CH3]C(=O)O", "label":"Acetic acid", "note":"Methyl carbon labelled"}
+  ]
+}

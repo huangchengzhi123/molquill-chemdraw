@@ -1,0 +1,11 @@
+{
+  "title": "Chemical notation",
+  "style": "lecture",
+  "columns": 2,
+  "molecules": [
+    {"formula": "NH4+", "label": "Ammonium"},
+    {"formula": "CuSO4·5H2O", "label": "Copper(II) sulfate pentahydrate"},
+    {"formula": "[Fe(CN)6]^3-", "label": "Ferricyanide"},
+    {"formula": "^13CH4", "label": "Methane-13C"}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "title": "Cyclic hexapeptide",
+  "subtitle": "Head-to-tail amide closure",
+  "style": "studio",
+  "molecules": [{"sequence": "GFPAGL", "cyclic": true, "label": "cyclo(GFPAGL)"}],
+  "show_formula": true
+}

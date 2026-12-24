@@ -1,0 +1,15 @@
+{
+  "title": "Molecules at a glance",
+  "subtitle": "Six structures  /  neutral forms",
+  "columns": 3,
+  "style": "studio",
+  "show_formula": true,
+  "molecules": [
+    {"name": "aspirin", "label": "Aspirin"},
+    {"name": "caffeine", "label": "Caffeine"},
+    {"name": "L-phenylalanine", "label": "L-Phenylalanine"},
+    {"name": "vitamin C", "label": "L-Ascorbic acid"},
+    {"name": "nicotinamide", "label": "Nicotinamide"},
+    {"name": "L-proline", "label": "L-Proline"}
+  ]
+}
