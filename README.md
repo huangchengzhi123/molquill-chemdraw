@@ -2,7 +2,7 @@
 
 # MolQuill for ChemDraw
 
-[简体中文](README.zh-CN.md) · [Interactive tour](index.html) · [One-page PDF with editable files](gallery/overview.pdf) · [Editable gallery](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [Reconstruct a figure](skills/molquill-chemdraw/references/paper.md) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Interactive tour](https://huangchengzhi123.github.io/molquill-chemdraw/) · [One-page PDF with editable files](gallery/overview.pdf) · [Editable gallery](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [Reconstruct a figure](skills/molquill-chemdraw/references/paper.md) · [MIT](LICENSE)
 
 Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. **Keep the atoms, bonds, arrows and captions editable in ChemDraw.** MolQuill produces a CDXML drawing, a vector SVG, a PNG preview and a record of what it checked. An idle Windows installation of ChemDraw can also save and reopen native CDX files.
 
