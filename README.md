@@ -14,7 +14,7 @@ Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. 
 
 ## Get started
 
-**Version 0.3.0 · local preview** adds outlined PDF diagrams, assisted image tracing, explicit repeat expansion and a checked native bracket companion. Review each result against its source. Public downloads and the online tour may still show an earlier release.
+**Version 0.3.1 · local preview** adds outlined PDF diagrams, assisted image tracing, explicit repeat expansion and a checked native bracket companion. Review each result against its source. Public downloads and the online tour may still show an earlier release.
 
 Use Python 3.11+ and pip 22.3+ with wheels available for your platform. The first setup downloads dependencies. A normal drawing job runs locally. No API key is required.
 

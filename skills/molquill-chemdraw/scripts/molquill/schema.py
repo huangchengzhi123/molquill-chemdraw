@@ -89,7 +89,7 @@ class BondInk(Spec):
     bold: bool = False
     wavy: bool = Field(
         False,
-        description="Mark a single bond at an unassigned potential tetrahedral centre without specifying R or S.",
+        description="Mark a bond beside an unassigned tetrahedral centre or an unspecified C=N geometry.",
     )
     allene_projection: Literal["wedge", "hash"] | None = Field(
         default=None,
@@ -137,9 +137,9 @@ class Caption(Spec):
 class Vector(Spec):
     start: Point
     end: Point
-    kind: Literal["rule", "frame", "arc", "correlation", "forward", "equilibrium", "resonance"] = (
-        "forward"
-    )
+    kind: Literal[
+        "rule", "frame", "arc", "correlation", "curved_arrow", "forward", "equilibrium", "resonance"
+    ] = "forward"
     sweep: float | None = Field(
         default=None,
         ge=-300,
@@ -156,13 +156,13 @@ class Vector(Spec):
 
     @model_validator(mode="after")
     def references(self) -> Self:
-        if self.kind in ("arc", "correlation"):
+        if self.kind in ("arc", "correlation", "curved_arrow"):
             if self.sweep is None or abs(self.sweep) < 8:
                 raise ValueError("Supply a signed angle of at least 8 degrees for an arc.")
         elif self.sweep is not None:
-            raise ValueError("Only an arc or correlation can have a sweep.")
+            raise ValueError("Only a curved annotation can have a sweep.")
         if bool(self.reactants) != bool(self.products) or (
-            self.kind in ("rule", "frame", "arc", "correlation") and self.reactants
+            self.kind in ("rule", "frame", "arc", "correlation", "curved_arrow") and self.reactants
         ):
             raise ValueError("Specify both molecular sides of a reaction arrow, or neither")
         if self.kind == "frame" and any(a >= b for a, b in zip(self.start, self.end, strict=True)):

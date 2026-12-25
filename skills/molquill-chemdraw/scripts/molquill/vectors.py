@@ -178,6 +178,122 @@ def _discover(marks, used, gray, factor, fs, bond, dims, trace):
     return selected
 
 
+def _dangling_text(tokens, fs, bond, records):
+    """Reject a free label that may actually be a bonded substituent.
+
+    Use the unrepeated printed vertices. A graph roundtrip cannot detect a
+    missing abbreviation rendered separately as text beside a methyl group.
+    """
+    from .ink import norm, perp, unit
+
+    tips = []
+    for index, record in enumerate(records):
+        sketch = record.get("trace", {})
+        nodes = sketch.get("vertices", [])
+        for edge in sketch.get("bonds", []):
+            for a, b in [("from", "to"), ("to", "from")]:
+                node = nodes[edge[a]]
+                if node["label"] != "C" or node["degree"] != 1:
+                    continue
+                pt = np.asarray(node["xy"])
+                delta = pt - nodes[edge[b]]["xy"]
+                if norm(delta) > 0.08:
+                    tips.append((index, edge[a], pt, unit(delta)))
+    if not tips:
+        return []
+    points = np.array([pt for _, _, pt, _ in tips])
+    hits = []
+    seen = set()
+    for word in tokens:
+        for letter in word:
+            if not letter.char.isalpha() or letter.mark.ext[1] < 0.39 * fs:
+                continue
+            pos = letter.pos / bond
+            for k in np.where((np.abs(points - pos) < 0.74).all(1))[0]:
+                idx, vertex, pt, direction = tips[k]
+                if (idx, vertex) in seen:
+                    continue
+                advance = (pos - pt) @ direction
+                error = abs((pos - pt) @ perp(direction))
+                if not (-0.02 < advance < 0.70 and error < min(0.235, 0.115 + 0.38 * advance)):
+                    continue
+                seen.add((idx, vertex))
+                hits.append(
+                    {
+                        "position": idx + 1,
+                        "vertex": vertex,
+                        "path": letter.mark.idx,
+                        "text": "".join(g.char for g in word)[:64],
+                        "advance_bonds": round(float(advance), 4),
+                        "perpendicular_bonds": round(float(error), 4),
+                    }
+                )
+    return hits
+
+
+def _guard_labels(free, gray, factor, fs, bond, records, trace):
+    from .glyphs import glyphs, words
+
+    if not free:
+        return False
+    gs = glyphs(free, gray, factor, fs)
+    hits = _dangling_text(words(gs, fs, gap=0.20), fs, bond, records)
+    if not hits:
+        return False
+    trace["unconnected_labels"] = hits
+    for hit in hits:
+        rec = records[hit["position"] - 1]
+        rec.setdefault(
+            "issue",
+            f"Possible missing group at path {hit['path']}. "
+            "An unconnected letter lies at a bond end. Check the label or supply landmarks.",
+        )
+        rec["confidence"] = "unresolved"
+        rec.pop("selected", None)
+    return True
+
+
+def _no_reaction(captions, lines, dims, bond):
+    """Find an X on a shaft paired with an explicit nearby negative result."""
+    crosses = []
+    negatives = []
+    for t in captions:
+        value = t.text.strip().casefold()
+        if value not in {
+            "x",
+            "×",
+            "no reaction",
+            "no conversion",
+            "n.r.",
+            "n.r",
+            "未反应",
+            "不反应",
+        }:
+            continue
+        center = np.array(t.at) * dims + [
+            0.34 * t.size * len(value) if t.left else 0.0,
+            -0.34 * t.size,
+        ]
+        (crosses if value in {"x", "×"} else negatives).append(center)
+    out = []
+    for i, v in enumerate(lines):
+        if v.kind != "forward":
+            continue
+        p, q = np.array(v.start) * dims, np.array(v.end) * dims
+        if not any(np.linalg.norm(n - q) < 2.15 * bond for n in negatives):
+            continue
+        direction = (q - p) / np.linalg.norm(q - p)
+        for mark in crosses:
+            t = (mark - p) @ direction
+            if (
+                0 < t < np.linalg.norm(q - p)
+                and np.linalg.norm(mark - p - t * direction) < 0.25 * bond
+            ):
+                out.append(i)
+                break
+    return out
+
+
 def vector_trace(src, c, recipe):
     hints = recipe.method == "landmarks"
     if hints:
@@ -307,6 +423,18 @@ def vector_trace(src, c, recipe):
     trace["supplied_lines"] = bool(recipe.lines)
     captions = recipe.captions or [t for t, _ in read]
     lines = recipe.lines or ([v for v, _ in found] if recipe.read_arrows else [])
+    crossed = _no_reaction(captions, lines, dims, bond)
+    if crossed:
+        trace["no_reaction_line_indices"] = crossed
+        if any(lines[i].reactants for i in crossed):
+            records[0]["issue"] = (
+                "A no-reaction arrow has reaction roles. Review the crossed-out line."
+            )
+            return None, records, trace
+    if any(v.kind == "curved_arrow" for v in lines):
+        trace["curved_annotation_count"] = sum(v.kind == "curved_arrow" for v in lines)
+    if not hints and _guard_labels(free, gray, factor, fs, bond, records, trace):
+        return None, records, trace
     if len(items) != len(records):
         return None, records, trace
     return _canvas(recipe, dims, bond, fs, items, captions, lines, trace), records, trace

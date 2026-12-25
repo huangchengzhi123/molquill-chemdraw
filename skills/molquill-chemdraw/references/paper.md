@@ -34,6 +34,12 @@ This reads path geometry and outlined letters, including a limited vocabulary of
 
 ### Independent evidence
 
+Check that every label touching a bond end is an atom or an expandable group. Double-click or expand it in ChemDraw and check the resulting carbon count. `OBz` is a benzoate and `OBn` is a benzyl ether. An isolated text object can look convincing over a wrong graph. A possible orphan letter in line with an unlabelled bond end can block vector export. Review `vector_trace.unconnected_labels`. This geometric check cannot find every lost label.
+
+Keep crossed-out arrows showing “no reaction” in the artwork and out of productive steps. `no_reaction_line_indices` lists zero-based line numbers when both an X on the shaft and a negative result are detected. Check all branches, repeated arrows and text-only endpoints by hand. The native report lists shared, identical inferences from multiple ChemDraw schemes separately. Do not treat them as verified roles.
+
+For a transition-state inset, separate ordinary molecules and draw reviewed, editable annotations with captions, `rule`, `arc` and `curved_arrow` in a pinned map. A curved arrow has one head at the end and requires a signed sweep. These marks carry no molecular identity. Check substituent positions, charges and electron-flow direction. Never turn partial bonds into saturated molecules. A wavy N-substituent bond can retain unspecified imine geometry. For chair projections, check whether the desktop program adds tetrahedral configurations. Only add wavy bonds or identified stereochemical references after review, and disclose them.
+
 For transfer use `molquill exchange draft --out records` on the explicit folder. This writes a fresh 2D layout to `structures.sdf`, reads it back and checks ordered isomeric SMILES. Repetitions remain separate records. Do not export MOL from the shorthand edition. Overlapping copies in expanded MOL coordinates can invert E/Z. Keep the original for arrows, grouping, mixtures, relative stereochemistry and axial projections.
 
 Copy the CDXML digest from `records/inventory.json`. Use 1-based molecular positions in that inventory, excluding plain formula captions. For example, a first record containing ethanol can be checked using the following template after replacing the digest and source:

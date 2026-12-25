@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 from rdkit import Chem
 
-from .chemistry import Entry, allene_center, allene_terminal
+from .chemistry import Entry, allene_center, allene_terminal, imine_at
 from .geometry import _edges, _quality
 from .layout import THEMES, Page, Shape, Structure
 from .schema import Figure
@@ -119,6 +119,13 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
             if bond.GetIdx() in entry.bond_ink or (tint.bold and bond.HasProp("_mqWedgeFrom")):
                 raise ValueError("A bond can have one compatible drawing style")
             if tint.wavy:
+                adjacent = imine_at(bond)
+                unassigned_imine = adjacent is not None and any(
+                    str(v.type) == "Bond_Double"
+                    and str(v.specified) != "Specified"
+                    and int(v.centeredOn) == adjacent.GetIdx()
+                    for v in Chem.FindPotentialStereo(mol)
+                )
                 potential = {
                     int(v.centeredOn)
                     for v in Chem.FindPotentialStereo(mol)
@@ -130,17 +137,23 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
                     or tint.allene_projection
                     or bond.HasProp("_mqWedgeFrom")
                     or bond.GetBondType() != Chem.BondType.SINGLE
-                    or not set(tint.atoms).intersection(potential)
+                    or (
+                        not unassigned_imine
+                        if adjacent is not None
+                        else not set(tint.atoms).intersection(potential)
+                    )
                     or any(
                         mol.GetAtomWithIdx(a).GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED
                         for a in tint.atoms
                     )
                 ):
                     raise ValueError(
-                        "A wavy bond needs an unspecified tetrahedral centre and cannot mask known stereo"
+                        "A wavy bond needs an unspecified tetrahedral centre or imine and cannot mask known stereo"
                     )
                 entry.warnings.append(
-                    "Wavy bond preserves the unspecified configuration at a potential stereocentre."
+                    "Wavy bond retains unspecified C=N geometry."
+                    if unassigned_imine
+                    else "Wavy bond preserves the unspecified configuration at a potential stereocentre."
                 )
             if tint.allene_projection:
                 if (

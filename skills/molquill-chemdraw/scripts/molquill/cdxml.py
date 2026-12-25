@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 from rdkit import Chem
 
 from .abbreviations import collapse
+from .chemistry import imine_at
 from .layout import Page
 
 
@@ -144,6 +145,9 @@ def render(page: Page) -> bytes:
     for graph in page.graphs:
         entry = graph.entry
         m, unknown = molecular_graph(entry.mol)
+        for idx, style in entry.bond_ink.items():
+            if style.wavy and (adjacent := imine_at(m.GetBondWithIdx(idx))) is not None:
+                unknown.discard(adjacent.GetIdx())
         f = ET.SubElement(body, "fragment", id=uid(graph.tag))
         indices = []
         for a in m.GetAtoms():
@@ -302,11 +306,11 @@ def render(page: Page) -> bytes:
             )
         if s.kind == "resonance":
             props.update(ArrowheadTail="Full")
-        if s.kind in ("arc", "correlation"):
+        if s.kind in ("arc", "correlation", "curved_arrow"):
             cx, cy, radius = s.circle()
             head = "Full" if s.kind == "correlation" else "None"
             props.update(
-                ArrowheadHead=head,
+                ArrowheadHead="Full" if s.kind == "curved_arrow" else head,
                 ArrowheadTail=head,
                 AngularSize=str(round(s.sweep, 4)),
                 MajorAxisEnd3D=_p(cx + radius, cy, 0),

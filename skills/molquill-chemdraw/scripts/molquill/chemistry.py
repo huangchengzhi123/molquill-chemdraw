@@ -120,6 +120,21 @@ def allene_terminal(mol, index):
     return False
 
 
+def imine_at(bond):
+    """C=N bond adjacent to the N-substituent's wavy single bond, if unique."""
+    if bond.GetBondType() != Chem.BondType.SINGLE:
+        return None
+    hits = [
+        other
+        for atom in (bond.GetBeginAtom(), bond.GetEndAtom())
+        if atom.GetAtomicNum() == 7 and atom.GetDegree() == 2 and atom.GetFormalCharge() == 0
+        for other in atom.GetBonds()
+        if other.GetBondType() == Chem.BondType.DOUBLE
+        and other.GetOtherAtom(atom).GetAtomicNum() == 6
+    ]
+    return hits[0] if len(hits) == 1 else None
+
+
 def check_scope(mol: Chem.Mol) -> None:
     if not (0 < mol.GetNumAtoms() <= MAX_ATOMS):
         raise ValueError(f"Expected 1–{MAX_ATOMS} atoms per item")

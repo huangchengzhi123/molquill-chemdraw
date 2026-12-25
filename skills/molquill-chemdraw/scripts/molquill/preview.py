@@ -27,6 +27,14 @@ def _molecule(target, graph, theme, spacing=18, margin=0.087):
     # Draw at a known physical scale. Do not rescale smaller molecules to fill their slot.
     unit = 72
     mol, unknown = molecular_graph(e.mol)
+    from .chemistry import imine_at
+
+    for idx, ink in e.bond_ink.items():
+        if ink.wavy:
+            bond = mol.GetBondWithIdx(idx)
+            bond.SetBondDir(Chem.BondDir.UNKNOWN)
+            if (adjacent := imine_at(bond)) is not None:
+                unknown.discard(adjacent.GetIdx())
     for idx in unknown:
         b = mol.GetBondWithIdx(idx)
         b.SetStereo(Chem.BondStereo.STEREOANY)
@@ -136,7 +144,7 @@ def portable(page: Page) -> bytes:
         _molecule(root, graph, page.theme, page.spacing, page.margin)
     for shape in page.shapes:
         target = root
-        if shape.kind in ("arc", "correlation"):
+        if shape.kind in ("arc", "correlation", "curved_arrow"):
             cx, cy, r = shape.circle()
             x, y, u, v = shape.start, shape.y, shape.end, shape.end_y
             large, sweep = int(abs(shape.sweep) > 180), int(shape.sweep < 0)
@@ -149,8 +157,9 @@ def portable(page: Page) -> bytes:
                 fill="none",
                 **{"stroke-width": str(lw)},
             )
-            if shape.kind == "correlation":
-                for a, b, k in ((x, y, -1), (u, v, 1)):
+            if shape.kind in ("correlation", "curved_arrow"):
+                ends = ((x, y, -1), (u, v, 1)) if shape.kind == "correlation" else ((u, v, 1),)
+                for a, b, k in ends:
                     length = shape.head_length or lw * 8.5
                     w = shape.head_halfwidth or lw * 2.25
                     sign = k * (1 if shape.sweep > 0 else -1)

@@ -124,7 +124,7 @@ class Blueprint(Spec):
 
     molecules: list[Region] = Field(min_length=1, max_length=32)
     captions: list[Caption] = Field(default_factory=list, max_length=160)
-    lines: list[Vector] = Field(default_factory=list, max_length=64)
+    lines: list[Vector] = Field(default_factory=list, max_length=120)
     style: Style = "journal"
     bond: float | None = Field(default=None, ge=3, le=80)
     stroke: float | None = Field(default=None, ge=0.06, le=9)
@@ -928,6 +928,16 @@ def replicate(
             "sha256": {n: _digest(b) for n, b in extra.items()},
         }
         report["warnings"].append(evidence["warning"])
+        if vector and route.get("no_reaction_line_indices"):
+            report["warnings"].append(
+                "Crossed-out arrow with a negative result. Exclude it from productive steps. "
+                "See no_reaction_line_indices in recognition.json."
+            )
+        if vector and route.get("curved_annotation_count"):
+            report["warnings"].append(
+                "Curved annotation arrows and graphical marks carry no assigned molecular identity "
+                "or reaction roles. Disregard any native roles inferred on those marks."
+            )
         if not matched and not vector:
             report["warnings"].append(
                 "Optical identity not independently confirmed for every structure. Treat this drawing as a draft."

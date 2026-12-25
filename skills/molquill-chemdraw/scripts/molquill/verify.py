@@ -200,6 +200,28 @@ def _display_marks(root, page, stage):
             if sum(_near(at(i), _numbers(e, "Center3D")[:2]) for e in circles) != 2:
                 raise Mismatch(f"{stage} lost or moved the allene centre mark")
             counts["allene_center_dots"] += 1
+    # ChemDraw stores a simple rule as a headless arrow plus a legacy graphic.
+    # Use the live object. Require a separate matching line for every segment.
+    strokes = [
+        _numbers(g, "BoundingBox")
+        for g in graphics
+        if g.get("GraphicType") == "Line" and not g.get("SupersededBy")
+    ]
+    strokes.extend(
+        (*_numbers(a, "Tail3D")[:2], *_numbers(a, "Head3D")[:2])
+        for a in root.findall("./page/arrow")
+        if abs(float(a.get("AngularSize", "0"))) <= 0.01
+        and a.get("ArrowheadHead", "None") == a.get("ArrowheadTail", "None") == "None"
+    )
+    for rule in (s for s in page.shapes if s.kind == "rule"):
+        p = (rule.start, rule.y, rule.end, rule.y if rule.end_y is None else rule.end_y)
+        for box in strokes:
+            if _near(p, box) or _near((*p[2:], *p[:2]), box):
+                strokes.remove(box)
+                counts["rules"] += 1
+                break
+        else:
+            raise Mismatch(f"{stage} changed or lost a rule")
     frames = [s for s in page.shapes if s.kind == "frame"]
     for frame in frames:
         corners = (frame.start, frame.y, frame.end, frame.end_y)
@@ -210,12 +232,13 @@ def _display_marks(root, page, stage):
             raise Mismatch(f"{stage} changed a frame")
         counts["frames"] += 1
     arcs = [a for a in root.findall("./page/arrow") if abs(float(a.get("AngularSize", "0"))) > 0.01]
-    for s in (s for s in page.shapes if s.kind in ("arc", "correlation")):
+    for s in (s for s in page.shapes if s.kind in ("arc", "correlation", "curved_arrow")):
         cx, cy, _ = s.circle()
         head = "Full" if s.kind == "correlation" else "None"
         for a in arcs:
             if (
-                a.get("ArrowheadHead", "None") == a.get("ArrowheadTail", "None") == head
+                a.get("ArrowheadHead", "None") == ("Full" if s.kind == "curved_arrow" else head)
+                and a.get("ArrowheadTail", "None") == head
                 and abs(float(a.get("AngularSize", "0")) - s.sweep) < 0.15
                 and _near((s.start, s.y), _numbers(a, "Tail3D")[:2])
                 and _near((s.end, s.end_y), _numbers(a, "Head3D")[:2])
@@ -247,6 +270,12 @@ def _check_links(root, page, stage, allow_inferred):
     fragments = {f.get("id"): n for n, f in enumerate(root.findall("./page/fragment"))}
     seen = set()
     inferred = []
+    groups = {
+        step: i
+        for i, scheme in enumerate(root.findall("./page/scheme"))
+        for step in scheme.findall("step")
+    }
+    observed = {}
     for element in root.findall("./page/scheme/step"):
         ref = element.get("ReactionStepArrows", "").strip()
         arrow = arrows.get(aliases.get(ref, ref))
@@ -259,10 +288,29 @@ def _check_links(root, page, stage, allow_inferred):
             if _near(start, (s.start, s.y))
             and _near(end, (s.end, s.end_y if s.end_y is not None else s.y))
         ]
-        if len(matches) != 1 or matches[0] in seen:
+        if len(matches) != 1:
             raise Mismatch(f"{stage} changed a step's arrow association")
         tag = matches[0]
+        # A branching diagram can produce multiple inferred schemes sharing
+        # a step. Never accept a repeat within one scheme, a conflict, or
+        # any duplicate of a declared role. Keep shared inferences explicit.
+        fingerprint = {k: v for k, v in element.attrib.items() if k != "id"}
+        if tag in seen:
+            previous, schemes, row = observed[tag]
+            if (
+                tag in declared
+                or not allow_inferred
+                or groups[element] in schemes
+                or previous != fingerprint
+                or list(element)
+                or row is None
+            ):
+                raise Mismatch(f"{stage} changed a step's arrow association")
+            schemes.add(groups[element])
+            row["identical_inferred_schemes"] = sorted(schemes)
+            continue
         seen.add(tag)
+        observed[tag] = (fingerprint, {groups[element]}, None)
         roles = {}
         for side in ("Reactants", "Products"):
             indexes = element.get("ReactionStep" + side, "").split()
@@ -275,6 +323,8 @@ def _check_links(root, page, stage, allow_inferred):
             # The desktop application may infer relationships on unassigned
             # free arrows. They are reported separately and never count as verified.
             inferred.append({"arrow": tag, **roles})
+            if not list(element):
+                observed[tag] = (fingerprint, {groups[element]}, inferred[-1])
             continue
         spec = declared[tag]
         for side, got in roles.items():
@@ -326,7 +376,7 @@ def inspect_xml(
     expected_arrows = [
         (*arrow_styles[s.kind], s.start, s.y, s.end, s.y if s.end_y is None else s.end_y)
         for s in page.shapes
-        if s.kind not in ("rule", "frame", "arc", "correlation")
+        if s.kind not in ("rule", "frame", "arc", "correlation", "curved_arrow")
     ]
     actual = list(_arrows(root).elements())
     for want in expected_arrows:

@@ -10,7 +10,7 @@ from rdkit import Chem, rdBase
 from rdkit.Chem import rdDepictor
 
 from .abbreviations import LEFT_FORMS, PATTERNS
-from .chemistry import allene_center, allene_terminal, canonical, check_scope
+from .chemistry import allene_center, allene_terminal, canonical, check_scope, imine_at
 from .glyphs import glyphs, words
 from .ink import (
     classify,
@@ -39,6 +39,7 @@ REVERSED = {
     "MeO": ("OMe", -1),
     "EtO": ("OEt", -1),
     "BnO": ("OBn", -1),
+    "BzO": ("OBz", -1),
     "MeOOC": ("COOMe", -1),
     "MeO2C": ("CO2Me", -1),
     "Cy2P": ("PCy2", -1),
@@ -622,6 +623,18 @@ def decode_sketch(sketch, *, edits=None, reference_stereo=None, record=None):
         Chem.SetDoubleBondNeighborDirections(mol, mol.GetConformer())
         Chem.SetBondStereoFromDirections(mol)
         Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    for a, b, mark in links:
+        if mark.kind == "wavy":
+            adjacent = imine_at(mol.GetBondBetweenAtoms(a, b))
+            if adjacent is not None:
+                # Geometry here is a page layout. The source explicitly
+                # marks the N substituent with a wavy line.
+                adjacent.SetStereo(Chem.BondStereo.STEREOANY)
+                for i in (adjacent.GetBeginAtom(), adjacent.GetEndAtom()):
+                    for j in i.GetBonds():
+                        if j.GetBondDir() in (Chem.BondDir.ENDDOWNRIGHT, Chem.BondDir.ENDUPRIGHT):
+                            j.SetBondDir(Chem.BondDir.NONE)
+                sketch.notes.append("Unspecified imine geometry marked by wavy N-substituent.")
     check_scope(mol)
     choices = {}
     for a, b, k, idx in wedges:
