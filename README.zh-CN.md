@@ -14,7 +14,19 @@
 
 ## 第一次使用
 
-**0.3.1 · 本地测试版**　新增轮廓型 PDF 的整图识别、位图标点、重复单元展开与括号版检查。通过读回检查的文件仍需与原图逐项核对。此包可本地安装，线上介绍页及公开下载可能仍为早期版本。
+**[0.3.1 版](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1)** 支持解析已转曲的 PDF 图式、标点辅助读图、重复单元展开、括号版核对和分子式交叉检查。
+
+[下载带安装程序的源码包](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1-source.zip) · [独立 Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1.zip) · [校验值](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.3.1.txt)
+
+### [对照 13 篇论文中的 15 组图式](https://huangchengzhi123.github.io/molquill-chemdraw/#lab)
+
+拖动分界线切换论文原图和 ChemDraw 重新打开 CDX 后导出的图。可以同步放大、叠色、查看笔画差异，或下载带出处的可编辑样例。建议先看[彩色六环骨架](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=04#lab)、[需要补录构型的糖环](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=07&view=pair#lab)和[重复单元的两种表示](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=13&notation=1#lab)。
+
+14 张完整图式和 1 处节选共含 111 个结构位置。13 张矢量图中有 11 张经改进后可自动导出，另 2 张矢量图和 2 张位图需要额外人工处理。展示的是逐图复核稿。平均笔画 F1 为 94.9%（1 像素容差），仅描述这批图的视觉相似度。使用前请核对连接、立体化学和箭头。
+
+[论文图与改绘文件的许可和署名](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html)逐项列出。第 10、11 组仅供非商业使用。上述论文素材与代码分开发行，不适用本仓库的 MIT 许可。
+
+### 安装准备
 
 需要 Python 3.11 或更新版本、pip 22.3 或更新版本，以及适用于当前平台的预编译依赖包。初次安装会下载依赖。正常绘图在本地完成，无需 API 密钥。
 

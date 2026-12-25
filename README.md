@@ -2,7 +2,7 @@
 
 # MolQuill for ChemDraw
 
-[简体中文](README.zh-CN.md) · [Interactive tour](https://huangchengzhi123.github.io/molquill-chemdraw/) · [One-page PDF with editable files](gallery/overview.pdf) · [Editable gallery](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [Reconstruct a figure](skills/molquill-chemdraw/references/paper.md) · [MIT](LICENSE)
+[简体中文](README.zh-CN.md) · [Interactive tour](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en) · [One-page PDF with editable files](gallery/overview.pdf) · [Editable gallery](gallery/README.md) · [Agent Skill](skills/molquill-chemdraw/SKILL.md) · [Reconstruct a figure](skills/molquill-chemdraw/references/paper.md) · [MIT](LICENSE)
 
 Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. **Keep the atoms, bonds, arrows and captions editable in ChemDraw.** MolQuill produces a CDXML drawing, a vector SVG, a PNG preview and a record of what it checked. An idle Windows installation of ChemDraw can also save and reopen native CDX files.
 
@@ -14,7 +14,19 @@ Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. 
 
 ## Get started
 
-**Version 0.3.1 · local preview** adds outlined PDF diagrams, assisted image tracing, explicit repeat expansion and a checked native bracket companion. Review each result against its source. Public downloads and the online tour may still show an earlier release.
+**[Release 0.3.1](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1)** supports outlined PDF diagrams, assisted tracing, explicit repeat expansion, a checked bracketed companion and formula cross-checks.
+
+[Source with installer](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1-source.zip) · [Standalone Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1.zip) · [Checksums](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.3.1.txt)
+
+### [Compare 15 schemes from 13 papers](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en#lab)
+
+Slide between the original artwork and the export from a CDX reopened in ChemDraw. Zoom both drawings together, inspect the two-colour overlay or the one-pixel difference map, and download credited editable examples. Try the [colour-coded hexacycle](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=04#lab), the [sugar rings with added stereo assignments](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=07&view=pair#lab) and the [two repeat representations](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=13&notation=1#lab).
+
+Fourteen complete schemes and one excerpt contain 111 structure occurrences. After fixes, 11 of 13 vector cases exported automatically on rerun. Two more vector cases and two raster cases needed extra manual input. The gallery shows reviewed drawings. Their mean stroke F1 of 94.9% (one-pixel tolerance) measures visual similarity on this set. Check connectivity, stereochemistry and arrows before reuse.
+
+[Individual credits and licences](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html) apply to the paper artwork and derivatives, distributed separately from the MIT code. Cases 10 and 11 are for noncommercial use only.
+
+### Installation prerequisites
 
 Use Python 3.11+ and pip 22.3+ with wheels available for your platform. The first setup downloads dependencies. A normal drawing job runs locally. No API key is required.
 
