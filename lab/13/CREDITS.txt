@@ -1,0 +1,25 @@
+MolQuill   ·   13 / 15   ·   Astakolactin 拟议结构的合成片段 / A route to the proposed structure of astakolactin
+
+Takayuki Tonoi, Keisuke Mameda, Moe Fujishiro, Yutaka Yoshinaga, Isamu Shiina
+Total synthesis of the proposed structure of astakolactin
+Beilstein J. Org. Chem. (2014)   ·   Scheme 2   ·   PDF p. 3
+https://doi.org/10.3762/bjoc.10.252
+© 2014 T. Tonoi et al.
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Interactive comparison / 互动对照    https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=13#lab
+Full credits / 完整署名    https://huangchengzhi123.github.io/molquill-chemdraw/sources.html#s-13
+
+原图取自上述论文，经过裁切、等比缩放和平移。MolQuill 贡献者重建结构、排版并复核图稿。改绘文件沿用原图所列许可，不适用程序的 MIT 许可。使用时请保留论文标题、作者、出处、许可链接和改动说明。论文作者与出版方未为本项目背书。
+Source artwork cropped, uniformly scaled and translated for comparison. MolQuill contributors reconstructed and reviewed the editable drawings. The above licence also applies to these adaptations. Retain the title, authors, source, licence and change notices. No endorsement is implied. The material is supplied without warranty. The MIT licence for the software is separate.
+
+图中有 10 处五碳重复单元。可切换逐键展开和括号表示。17 的两次绘图展开后是同一结构，均有两个 E 和一个 Z 双键。
+6 条 NOE 相关弧及 1 个图例不计为反应。20、21 的构型按图中代表体呈现，只能按相对关系理解。跨软件交换请用展开版 SDF。
+Ten five-carbon repeat units are shown. Switch between the explicit chain and the bracketed drawing. The two depictions of 17 agree on expansion, each with two E and one Z double bond.
+Six NOE curves and one legend symbol are annotations. Read 20 and 21 as representative relative configurations. Use the expanded SDF for exchange.
+
+CDX 为 ChemDraw 23.1.1.3 实际保存并重开的复核图。分子、箭头和文字可编辑。自动推断的反应参与者可能有误，读取关系请用带 linked 标志的 CDXML。SDF 仅记录分子。请结合论文核对立体化学、缩写、混合物和反应条件。
+The CDX was saved and reopened in ChemDraw 23.1.1.3. Use the linked CDXML for reviewed arrow roles. Automatic role assignment can differ. The SDF contains individual molecules. Verify stereochemistry, abbreviations, mixtures and captions against the source before reuse.
+
+括号版仅供排版参考。交换结构请用展开稿与 SDF。
+Use the notation file for layout only. Exchange structures via the expanded drawing and SDF.

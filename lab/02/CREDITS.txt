@@ -1,0 +1,22 @@
+MolQuill   ·   02 / 15   ·   Harzialactone A 的立体选择性路线 / Stereoselective synthesis of harzialactone A
+
+Gowravaram Sabitha, Rangavajjula Srinivas, Sukant K Das, Jhillu S Yadav
+Synthesis of (3R,5R)-harzialactone A and its (3R,5S)-isomer
+Beilstein J. Org. Chem. (2010)   ·   Scheme 2   ·   PDF p. 2
+https://doi.org/10.3762/bjoc.6.8
+© 2010 G. Sabitha et al.
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Interactive comparison / 互动对照    https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=02#lab
+Full credits / 完整署名    https://huangchengzhi123.github.io/molquill-chemdraw/sources.html#s-02
+
+原图取自上述论文，经过裁切、等比缩放和平移。MolQuill 贡献者重建结构、排版并复核图稿。改绘文件沿用原图所列许可，不适用程序的 MIT 许可。使用时请保留论文标题、作者、出处、许可链接和改动说明。论文作者与出版方未为本项目背书。
+Source artwork cropped, uniformly scaled and translated for comparison. MolQuill contributors reconstructed and reviewed the editable drawings. The above licence also applies to these adaptations. Retain the title, authors, source, licence and change notices. No endorsement is implied. The material is supplied without warranty. The MIT licence for the software is separate.
+
+核对 9、3、10 的两个含氧取代位点及 1 的虚楔键。5 处组成均与补充材料一致，包括 8 的铵加合离子。产物 1 的两个手性中心均为 R。
+原图右上方的下标贴近图边。根据 PDF 仍保留的字形恢复末位 2，部分条件文字移开箭头。这里的版式偏差较明显。
+Check the two oxygenated positions in 9, 3 and 10, then the hashed wedge in 1. Five compositions, including the ammonium adduct of 8, match the SI. Both stereocentres in 1 are R.
+The upper-right subscript sits on the crop edge. The last 2 was restored from the surviving PDF outline. Some text was moved clear of arrows.
+
+CDX 为 ChemDraw 23.1.1.3 实际保存并重开的复核图。分子、箭头和文字可编辑。自动推断的反应参与者可能有误，读取关系请用带 linked 标志的 CDXML。SDF 仅记录分子。请结合论文核对立体化学、缩写、混合物和反应条件。
+The CDX was saved and reopened in ChemDraw 23.1.1.3. Use the linked CDXML for reviewed arrow roles. Automatic role assignment can differ. The SDF contains individual molecules. Verify stereochemistry, abbreviations, mixtures and captions against the source before reuse.

@@ -2,344 +2,234 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="用 AI 绘制可编辑的 ChemDraw 结构式，重绘文献图，对照检查立体化学和版式。内含九组图稿、可下载的 CDXML 和可复制的中文提示词。">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#006e63">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f8f1">
+<meta name="referrer" content="no-referrer">
+<title>MolQuill · 从论文图式到可编辑的 ChemDraw 文件</title>
+<meta name="description" content="在浏览器逐笔对照 13 篇论文中的 15 组原图与 ChemDraw 复刻图，放大关键结构、查看差异、下载可编辑的 CDX。支持 Agent Skill、MCP 和命令行。">
 <link rel="canonical" href="https://huangchengzhi123.github.io/molquill-chemdraw/">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<meta name="referrer" content="no-referrer">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MolQuill">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:title" content="MolQuill · 把文献里的结构式带回 ChemDraw">
-<meta property="og:description" content="拖动对照文献重绘图，浏览九组可编辑样张，下载适合你的 AI 绘图技能。">
+<meta property="og:title" content="MolQuill · 论文原图和 ChemDraw 复刻图，逐笔对照">
+<meta property="og:description" content="从六环骨架到环化过渡态。拖动、叠色、放大 15 组真实图式，带走可以继续修改的 CDX。">
 <meta property="og:url" content="https://huangchengzhi123.github.io/molquill-chemdraw/">
-<meta property="og:image" content="https://huangchengzhi123.github.io/molquill-chemdraw/preview.png">
-<meta property="og:image:width" content="1440">
-<meta property="og:image:height" content="658">
-<meta property="og:image:alt" content="MolQuill 的可编辑左旋多巴结构式和 AI 绘图介绍">
+<meta property="og:image" content="https://huangchengzhi123.github.io/molquill-chemdraw/preview-031.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="MolQuill 文献原图与 ChemDraw 重绘交互对照，图源为 Oguri 等人的 Scheme 2 局部">
 <meta name="twitter:card" content="summary_large_image">
-<title>MolQuill · 让文献里的结构式重新可编辑</title>
-<style>
-:root{--ink:#122f3b;--muted:#46616b;--accent:#006e63;--pale:#e2f3eb;--paper:#faf9f5;--line:#cddad5;--rose:#b42159;--serif:Georgia,"Times New Roman","Songti SC",SimSun,serif;--mono:Consolas,"SFMono-Regular",monospace;--wide:1168px}
-*{box-sizing:border-box}html{scroll-behavior:smooth;background:var(--paper)}body{margin:0;color:var(--ink);font:16px/1.75 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-::selection{background:#b5ead8;color:#102e36}button,a,input,select{touch-action:manipulation}
-a{color:inherit;text-decoration:none}button,select{font:inherit;color:inherit;cursor:pointer;background:none;padding:0;border:0}button:disabled{cursor:default}
-a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #db7c23;outline-offset:5px;border-radius:4px}
-img{display:block;max-width:100%;height:auto}p,h1,h2,h3,figure,blockquote{margin:0}h1,h2,h3{line-height:1.22;letter-spacing:-.035em;text-wrap:balance}
-.page{max-width:var(--wide);width:88%;margin:0 auto}.row{display:flex;align-items:center;justify-content:space-between;gap:24px}.links{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px}
-.skip{position:absolute;left:-9999px}.skip:focus{left:10px;top:10px;background:white;padding:12px;z-index:9}
-header .page{min-height:84px;border-bottom:1px solid var(--line)}.wordmark{font:700 30px/1 var(--serif);letter-spacing:-1.55px;display:inline-flex;align-items:center;gap:11px}
-.wordmark svg{width:37px;height:40px;color:var(--accent)}nav{display:flex;align-items:center;gap:36px;font-weight:550;font-size:14px}nav a:hover,footer a:hover,.link:hover{color:#048c7b;text-decoration:underline;text-underline-offset:5px}
-.repo{border-left:1px solid var(--line);padding-left:30px;font-family:var(--mono)}.eyebrow{font:600 12px/1.5 var(--mono);letter-spacing:.115em;color:var(--accent);display:flex;align-items:center;gap:11px;text-transform:uppercase}
-.eyebrow:before{content:"";height:2px;width:25px;background:currentcolor}.hero{padding:82px 0 85px;gap:4%}
-.hero-copy{width:49%}.hero h1{margin:23px 0 25px;font-size:clamp(40px,4.4vw,64px);letter-spacing:-.052em;font-weight:700;line-height:1.26}
-.hero h1 em{font:italic 1.075em/1.1 var(--serif);color:var(--accent);letter-spacing:-.05em}.lede{font-size:17px;max-width:29em;color:var(--muted);line-height:1.9}.hero .links{margin-top:33px}
-.solid,.soft{font-weight:650;font-size:15px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:18px;min-height:48px;padding:10px 21px;transition:background .18s,color .18s}
-.solid{background:var(--accent);color:white}.solid:hover{background:#064d49}.soft{background:var(--pale);color:#005e54}.soft:hover{background:#cef0e2}.link{color:var(--accent);font-weight:650;font-size:14px;display:inline-flex;align-items:center;gap:5px}
-.icon{font-family:"Segoe UI Symbol",sans-serif;font-weight:400}.sheet{width:47%;position:relative;background:white;border-radius:14px;border:1px solid #d7e1dd;box-shadow:0 22px 46px -32px #21443e46;isolation:isolate}
-.sheet:before{content:"";position:absolute;inset:10px -10px -10px 12px;background:#e2eee8;border-radius:14px;z-index:-2;transform:rotate(2.8deg);border:1px solid #d2e1db}
-.sheet:after{position:absolute;content:"";inset:0;background:white;border-radius:inherit;z-index:-1}
-.sheet-top{padding:21px 25px 0;gap:8px;line-height:1.4;font-size:12px;color:var(--muted)}.smallcap{font:600 12px/1.4 var(--mono);letter-spacing:.075em;text-transform:uppercase}
-.sheet-top button{font-weight:600;color:var(--accent);border-bottom:1px dashed #78a69b}
-.molecule{position:relative;width:100%;background-image:radial-gradient(#20766514 1px,transparent 1.2px);background-size:18px 18px;background-position:center}
-.molecule img{width:100%;aspect-ratio:343/185}.stereo-mark{position:absolute;left:34.1%;top:44%;width:11%;border:2px dashed #b9521c;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:#ffd2a530}
-.st-area{position:absolute;left:34%;top:59%;transform:translateX(-50%);font-size:13px;color:#873903;background:#fdebd9;padding:3px 11px;border-radius:5px;white-space:nowrap}
-.sheet figcaption{margin:0 25px;padding:17px 0 21px;border-top:1px solid var(--line);gap:12px}.compound{font:600 22px/1.4 var(--serif);letter-spacing:-.02em}.chem{font:16px/1.2 var(--mono);margin-left:10px;color:var(--muted)}sub{font-size:70%}
-.band{background:#ebf2ef;border-top:1px solid #d5e4dc;border-bottom:1px solid #d5e4dc}.section{padding:85px 0;scroll-margin-top:15px}.section h2{font-size:clamp(30px,3vw,43px);margin:16px 0 20px;font-weight:700;line-height:1.33}
-.text{color:var(--muted);max-width:40em;line-height:1.9}.compare{gap:6%;align-items:center}.copy{width:36%}.viewer{width:58%}
-.pair{margin:22px 0 14px;display:flex;gap:9%;align-items:baseline}.metric{display:block;font:46px/1.18 var(--serif);letter-spacing:-.04em;color:#065c53;font-variant-numeric:tabular-nums}.note{font-size:13px;line-height:1.75;color:var(--muted)}
-.v-top{display:flex;gap:6px;align-items:center;margin-bottom:16px}.mode{line-height:1.3;padding:6px 16px;font-size:14px;font-weight:600;border:1px solid transparent;border-radius:6px}.mode[aria-pressed=true]{color:var(--accent);background:white;border-color:#c0d9cf}
-.v-label{margin-left:auto;font-size:13px;color:var(--muted)}.stage{padding:17px 16px 11px;background:white;border:1px solid #cfdfd7;border-radius:10px}.pane{position:relative;overflow:hidden}.pane img{width:100%;height:auto}.after{position:absolute;inset:0;clip-path:inset(0 0 0 48%)}
-#divider{position:absolute;inset:0 auto 0 48%;width:2px;background:#00695c;pointer-events:none;box-shadow:0 0 0 2px #ffffffaf}
-#divider b{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:37px;height:37px;background:var(--accent);color:white;border-radius:50%;font:21px/1 sans-serif;box-shadow:0 3px 9px #15363a33}
-input[type=range]{width:100%;height:100%;position:absolute;inset:0;opacity:0;cursor:ew-resize;margin:0;accent-color:var(--accent);touch-action:pan-y}
-.pane:focus-within{outline:2px solid #d37127;outline-offset:4px}
-.legend{padding:9px 10px 4px;font-size:13px;color:var(--muted);line-height:1.5}.key{height:9px;width:9px;display:inline-block;border-radius:50%;margin-right:6px}.before-key{background:#c11a52}.after-key{background:#008390}.viewer .links{margin-top:18px;gap:9px 21px}
-.introline{align-items:flex-end;margin-bottom:25px}.introline .text{max-width:375px;font-size:15px}.introline h2{margin-bottom:0}
-.tabs{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:30px 0 20px}.tab{border:1px solid #c7d8d3;padding:8px 15px;border-radius:6px;background:transparent;font-size:14px;font-weight:600}.tab:hover{border-color:#128777}.tab[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
-.plate{display:flex;align-items:stretch;border-radius:13px;overflow:hidden;background:white;border:1px solid #d3dfd9}
-.preview{display:flex;align-items:center;justify-content:center;width:64%;padding:32px;min-height:410px;cursor:zoom-in;position:relative}.preview:focus-visible{outline-offset:-4px}.preview img{width:100%;height:375px;object-fit:contain}.zoom{position:absolute;top:13px;right:19px;font:13px var(--mono);color:var(--muted)}
-.recipe{display:flex;flex-direction:column;width:36%;padding:39px 32px 35px;background:#f0f4f2;border-left:1px solid #dae6e1}
-.recipe .smallcap{color:#456459}.recipe h3{font-size:24px;margin:15px 0 17px}.recipe blockquote{font-size:15px;color:#294b53;line-height:1.95;margin-bottom:18px;white-space:pre-line;overflow-wrap:anywhere}
-.recipe .soft{background:white;border:1px solid #bdd4cc;padding:7px 16px;align-self:flex-start;min-height:42px;font-size:14px}.recipe .soft:hover{background:var(--pale)}.recipe .links{margin-top:auto;padding-top:25px;gap:9px 20px}
-dialog{width:min(95vw,1450px);border:0;border-radius:12px;padding:12px 22px 28px;color:var(--ink)}dialog::backdrop{background:#092433c7}dialog img{display:block;width:100%;height:77vh;object-fit:contain}dialog .row{padding-bottom:8px}dialog button{font-size:16px;padding:6px}
-.setup{background:#102f3b;color:white}.setup .page{align-items:flex-start;gap:6%}.setup .eyebrow{color:#8de1c7}.setup .text,.setup .note{color:#c1d4d7}.setup .link{color:#aceed7}
-.setup .copy .links{margin-top:24px}.steps{width:58%}.steps label{font-size:14px;font-weight:600}.steps select{font-weight:600;border-bottom:1px solid #749096;color:#b9f3df;background:#102f3b;border-radius:0;margin-left:10px;padding:3px 8px}.step{margin:18px 0;color:#e3efeb;font-size:15px}.cmd{color:#edfaf6;background:#09232d;border:1px solid #36545f;border-radius:9px;margin:12px 0 15px;display:flex;align-items:center;gap:12px;padding:16px}
-code{font-family:var(--mono);font-size:.92em;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}.cmd button{color:#a4eed6;margin-left:auto;white-space:nowrap;font-size:14px}
-details{font-size:14px;border-top:1px solid #36545f;padding-top:14px;margin-top:20px;color:#c1d4d7}summary{cursor:pointer;color:#ddf4ee;font-weight:600}details p{margin-top:10px}
-footer .page{padding:28px 0 33px;color:var(--muted);font-size:13px}.footname{font:bold 20px var(--serif);color:var(--ink)}.toast{padding:10px 19px;background:#122f3b;color:white;position:fixed;left:50%;bottom:30px;transform:translateX(-50%);border:1px solid #537176;border-radius:8px;font-size:14px;max-width:95%;z-index:20;box-shadow:0 4px 18px #09232d30}.toast:empty{display:none}
-[hidden]{display:none!important}
-nav,nav a,.link,.solid,.soft,.sheet-top,.chem,.mode,.tab,.v-label,.legend,.recipe .smallcap{white-space:nowrap;flex-shrink:0}
-nav{justify-content:flex-end;min-width:43%}
-button{width:auto;height:auto;line-height:1.55;box-sizing:border-box}
-.introline>div{flex:1;min-width:0}.introline .text{margin-left:auto}.steps select{min-height:36px;width:auto;max-width:100%}.preview{min-width:0;min-height:410px}.tabs button{line-height:1.5}
-.pair{gap:32px}.pair>div{flex:0 1 auto}.pair .note{display:block}
-.plate .preview img{min-width:0}.cmd code{flex:1;min-width:0;word-break:break-word}.cmd button{flex:none}
-dialog:not([open]){display:none}
-@media(max-width:1040px){.page{width:90%}nav{gap:25px}.hero{padding:62px 0}.hero h1{font-size:4.7vw}.lede{font-size:16px}.sheet figcaption,.sheet-top{margin:0 15px;padding-left:0;padding-right:0}.compound{font-size:19px}.chem{font-size:14px;margin-left:6px}.section{padding:65px 0}.recipe{padding:31px 23px}.plate .recipe{width:40%}.plate .preview{width:60%;padding:24px}.metric{font-size:37px}.viewer .links{gap:10px 14px}.v-label{display:none}.recipe .links{gap:12px}.preview img{height:300px}}
-@media(max-width:800px){header .page{min-height:69px}.wordmark{font-size:26px;gap:7px}.wordmark svg{width:32px}nav{gap:18px}.repo{display:none}.hero,.compare,.introline,.setup .page,.plate{flex-direction:column;align-items:stretch;gap:35px}.page{width:89%;max-width:610px}.hero{padding:49px 0 60px}.hero h1{font-size:clamp(36px,7.7vw,50px);margin:18px 0}.hero .links{margin-top:23px}.hero-copy,.copy,.viewer,.plate .preview,.plate .recipe,.steps{width:100%}.sheet{width:98%}.section{padding:54px 0}.section h2{font-size:32px;margin:13px 0}.introline{gap:0}.introline .text{max-width:none}.tabs{margin-top:18px;gap:8px}.tab{font-size:13px;padding:7px 12px}.plate{gap:0}.preview{min-height:250px}.preview img{height:240px}.recipe{border:0;border-top:1px solid #dae6e1;padding:23px}.recipe .links{gap:19px}.recipe h3{font-size:22px}.pair{gap:50px;margin:18px 0 10px}.viewer .links{gap:10px 18px}.viewer .link{font-size:13px}.stage{padding:9px 6px}.legend{font-size:12px}.mode{padding:6px 12px}footer .row{align-items:flex-start;flex-direction:column;gap:12px}.setup .page{gap:30px}}
-@media(max-width:490px){.wordmark{font-size:23px}.wordmark svg{width:30px}nav{gap:14px;font-size:13px}nav a:first-child{display:none}.hero h1{font-size:clamp(30px,8.45vw,41px)}.lede,.text,.introline .text{font-size:15px}.smallcap,.eyebrow{font-size:11px}.links{gap:10px 18px}.compound{font-size:17px}.chem{font-size:13px}.sheet figcaption{padding:12px 0}.sheet .link{font-size:12px}.section h2{font-size:27px}.solid{padding:9px 15px;gap:10px}.preview img{height:205px}.plate .preview{min-height:0;padding:26px 10px 12px}.tab{padding:7px 9px}.tabs{gap:7px}.v-top{gap:2px}.legend{gap:5px}.metric{font-size:34px}.stage .legend{font-size:11px}.cmd{padding:12px;font-size:14px}.cmd button{font-size:13px}.toast{width:max-content}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-@media(max-width:800px){.introline .text{margin:0}.pair{gap:26px}.section .preview{min-height:0}.introline>div{flex:auto}.v-top{flex-wrap:wrap}.setup label{display:inline-block}.st-area{font-size:12px}.sheet figcaption{gap:6px}}
-@media(max-width:370px){.sheet .chem{display:none}.links{gap:10px 13px}.solid{font-size:14px}nav{gap:10px}nav a{font-size:12px}.wordmark{font-size:21px}.sheet-top .smallcap{font-size:10px}.legend{white-space:normal}.mode{font-size:13px;padding:6px 8px}}
-@media print{header nav,.skip,.hero .links,.tabs,.zoom,.soft,.v-top,#divider,.after,input,.sheet button,.viewer .links,.recipe .links,.cmd button,footer a{display:none!important}.hero,.section{padding:28px 0;break-inside:avoid}.sheet:before{display:none}.preview{min-height:0}.preview img{height:245px}.hero h1{font-size:33px}.section h2{font-size:27px}.recipe{padding:22px}.recipe h3{font-size:19px}.recipe blockquote,.text,.lede{font-size:13px}.legend{display:none}.hero-copy,.sheet{width:47%}}
-
-.setup .copy .kit{gap:10px 18px;align-items:center;margin-top:23px}.setup .kit .soft{background:#baf0dc;color:#09383a;font-size:14px;min-height:44px;padding:9px 15px;gap:8px}.setup .kit .soft:hover{background:#eefff8}
-.setup .copy .kit+.links{margin-top:19px;gap:10px 18px}.setup .copy .extras{margin-top:16px;padding-top:14px;border-top:1px solid #35505a;gap:9px 15px}.extras .link{color:#c1d4d7;font-size:13px}
-.setup .copy .offline{font-size:13px;color:#b0c9cc;margin-top:12px}.setup .copy .offline .link{font-size:13px}
-@media(max-width:490px){.setup .copy .kit{gap:10px 15px}.setup .copy .kit+.links{gap:8px 16px}.setup .kit .soft{font-size:14px;padding:8px 14px}}
-</style>
+<link rel="stylesheet" href="assets/site.css"><link rel="stylesheet" href="assets/compact.css">
+<script defer src="assets/records.js"></script>
+<script defer src="assets/evidence.js"></script>
+<script defer src="assets/viewer.js"></script>
 </head>
 <body id="top">
-<a class="skip" href="#main">跳至正文</a>
-<header>
-  <div class="page row">
-    <a class="wordmark" href="#top" aria-label="MolQuill 首页">
-      <svg viewBox="0 0 44 46" fill="none" aria-hidden="true">
-        <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M37 15 21 5 5 14v18l16 9 15-9V21" stroke-width="3"/>
-          <path d="M10 17v12m9 6 11-6M15 14l6-3 8 5" stroke-width="1.8"/>
-          <path d="m21 24 20 19" stroke-width="3.2"/>
-        </g>
-        <circle cx="36.5" cy="15" r="4.5" fill="#c45c3b"/><circle cx="21" cy="24" r="3.2" fill="currentColor"/>
-      </svg>MolQuill</a>
-    <nav aria-label="页面导航">
-      <a href="#rebuild">文献重绘</a><a href="#gallery">示例图集</a><a href="#start">开始使用</a>
-      <a class="repo" href="https://github.com/huangchengzhi123/molquill-chemdraw" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-    </nav>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+<symbol id="ext" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" height="13" width="12" rx="2"/><path d="M15 5V3H4v13h1"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+<symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+<symbol id="glass" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="linkIcon" viewBox="0 0 24 24"><path d="m8 9-3 3a5 5 0 0 0 7 7l3-3m1-1 3-3a5 5 0 0 0-7-7L9 8M8 16l8-8"/></symbol>
+<symbol id="wipe" viewBox="0 0 24 24"><path d="M12 2v20m-3-11H2l3-3m-3 3 3 3m10-3h7l-3-3m3 3-3 3"/></symbol>
+<symbol id="split" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/></symbol>
+<symbol id="venn" viewBox="0 0 24 24"><circle cx="8.5" cy="12" r="6.6"/><circle cx="15.5" cy="12" r="6.6"/></symbol>
+<symbol id="delta" viewBox="0 0 24 24"><path d="M12 4 2 20h20L12 4zm0 5v5m0 2v.5"/></symbol>
+<symbol id="drag" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></symbol>
+<symbol id="code" viewBox="0 0 24 24"><path d="M7 7 2 12l5 5M17 7l5 5-5 5M14 3l-4 18"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+</svg>
+<a class="skip" href="#lab" data-en="Skip to comparisons">跳至文献对照</a>
+<header class="wrap bar">
+  <a class="word" href="#top"><img src="mark.svg" width="37" height="39" alt="">MolQuill</a>
+  <nav aria-label="页面导航" data-label="Page navigation">
+    <a href="#lab" data-en="Compare">文献对照</a>
+    <a href="#gallery" data-en="Examples">示例图集</a>
+    <a href="#start" data-en="Install">下载与安装</a>
+  </nav>
+  <div class="global">
+    <button id="lang" aria-label="Switch to English" lang="en">EN</button>
+    <a class="git" href="https://github.com/huangchengzhi123/molquill-chemdraw" target="_blank" rel="noopener noreferrer"><svg><use href="#code"/></svg>GitHub<svg class="sm"><use href="#ext"/></svg></a>
   </div>
 </header>
-<main id="main">
-  <section class="page row hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <div class="eyebrow">Agent Skill &nbsp; / &nbsp; v0.2.1</div>
-      <h1 id="hero-title">把文献里的结构式<br>带回 <em>ChemDraw</em>。</h1>
-      <p class="lede">用中文描述想画的分子，或交给 AI 一张结构图。MolQuill 在本机重绘并核对结构，你可以在 ChemDraw 里继续修改原子、键、箭头和标注。</p>
-      <div class="links"><a href="#gallery" class="solid">浏览九组图稿 <span class="icon">↓</span></a><a href="#start" class="link">下载与安装 <span class="icon">→</span></a></div>
+<main>
+<section class="wrap hero" aria-labelledby="hero-title">
+  <div class="lead">
+    <a class="kicker edition" href="https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1" target="_blank" rel="noopener noreferrer"><i></i>Agent Skill <b>v0.3.1</b><svg class="sm"><use href="#ext"/></svg></a>
+    <h1 id="hero-title"><span data-en="From paper">把论文里的结构式</span><br><span data-en="to">带回</span> <em>ChemDraw</em><span class="dot">.</span></h1>
+    <p data-en="Describe a molecule or start with a published scheme. MolQuill redraws it locally, leaving atoms, bonds, arrows and labels editable in ChemDraw.">用一句话画分子，或从论文 PDF 重绘整张合成路线。MolQuill 在本机完成绘图，你可以继续修改每个原子、化学键、箭头和标注。</p>
+    <div class="actions"><a class="button" href="#lab"><span data-en="Explore 15 schemes">对照 15 组图式</span><svg><use href="#down"/></svg></a>
+      <a class="plain" href="#start"><span data-en="Get the Skill">获取 Skill</span><svg><use href="#arrow"/></svg></a></div>
+  </div>
+  <figure class="front">
+    <div class="compare-label"><button data-intro="100" data-en="Paper">文献原图</button><button class="hint" data-intro="50" data-en="Drag to compare">拖动分界线</button><button data-intro="0" data-en="ChemDraw">ChemDraw 复刻</button></div>
+    <div class="hero-canvas" id="heroCanvas">
+      <div class="cutout">
+        <img fetchpriority="high" src="lab/04/src.png" alt="Oguri 等人报道的六环骨架合成，局部 29 到 30" data-alt="Detail of the published hexacycle synthesis, 29 to 30, by Oguri and coauthors" width="2798" height="3076">
+        <img fetchpriority="high" src="lab/04/cdx.png" alt="重开 CDX 后导出的相同局部" data-alt="Same detail exported from a reopened CDX" width="2798" height="3076">
+      </div>
+      <span class="seam" aria-hidden="true"><i><svg><use href="#drag"/></svg></i></span>
+      <input type="range" id="frontRange" min="0" max="100" value="50" aria-label="首页原图与复刻图分界" data-label="Intro comparison divider">
     </div>
-    <figure class="sheet">
-      <div class="row sheet-top"><span class="smallcap">Fig. 01 &nbsp; / &nbsp; 左旋多巴</span><button id="stereo" type="button" aria-pressed="false">定位手性中心</button></div>
-      <div class="molecule">
-        <img src="gallery/levodopa.svg" width="686" height="370" alt="左旋多巴的原生 ChemDraw 结构图，含一个 S 构型手性中心">
-        <span class="stereo-mark" hidden aria-hidden="true"></span><span class="st-area" hidden>碳 2 · S 构型</span>
-      </div>
-      <figcaption class="row"><span><span class="compound">L-DOPA</span> <span class="chem">C<sub>9</sub>H<sub>11</sub>NO<sub>4</sub></span></span><a class="link" download="L-DOPA.cdxml" href="gallery/levodopa.cdxml">下载 CDXML <span class="icon">↓</span></a></figcaption>
-    </figure>
-  </section>
-  <section id="rebuild" class="band section">
-    <div class="page row compare">
-      <div class="copy">
-        <div class="eyebrow">01 &nbsp; / &nbsp; Reference</div>
-        <h2>重绘之后，<br>和原图逐笔对照。</h2>
-        <p class="text">原图是一份独立绘制的 PDF。重绘的水杨酸和阿司匹林均与给定结构一致。在 ChemDraw 中展开 OAc 和 COOH，还能编辑其中的原子与键。</p>
-        <div class="pair">
-          <div><span class="metric">0.999</span><span class="note">笔画 F1 · 容差 3 像素</span></div>
-          <div><span class="metric">0.788</span><span class="note">墨迹交并比 · 无容差</span></div>
+    <figcaption><a href="sources.html#s-04" class="source-line">H. Oguri et al. · 2012 · Scheme 2 <span data-en="(crop)">局部</span> · CC BY 2.0</a><a href="?scheme=04#lab" id="show04" class="plain"><span data-en="Full figure">查看全图</span><svg class="sm"><use href="#expand"/></svg></a></figcaption>
+  </figure>
+</section>
+<section class="lab-section" id="lab" aria-labelledby="lab-head">
+  <div class="wrap">
+    <div class="section-heading">
+      <div><div class="kicker"><span>01</span> &nbsp; / &nbsp; Scheme atlas</div><h2 id="lab-head" data-en="Compare the drawings">文献原图与复刻图</h2></div>
+      <p data-en="13 papers, 15 comparisons. The reconstruction in each pair was exported after reopening the reviewed CDX in ChemDraw. Choose a thumbnail to begin.">13 篇论文，15 组图式。每张复刻图都由 ChemDraw 重开已复核的 CDX 后导出。点选缩略图切换路线。</p>
+    </div>
+    <noscript><p>开启 JavaScript 可拖动图稿。<a href="sources.html">静态图源及下载列表 / Sources and downloads</a></p></noscript>
+    <div id="desk">
+      <section id="bench" aria-label="互动对照" data-label="Interactive comparisons">
+        <div class="rail">
+          <button class="browse" id="browse" aria-haspopup="dialog"><svg><use href="#grid"/></svg><span data-en="Index">目录</span></button>
+          <div class="film-window"><div id="film" role="group" aria-label="选择图式" data-label="Choose a scheme"></div></div>
+          <button class="square" id="previous" aria-label="上一组" data-label="Previous scheme"><svg class="flip"><use href="#arrow"/></svg></button>
+          <button class="square" id="next" aria-label="下一组" data-label="Next scheme"><svg><use href="#arrow"/></svg></button>
         </div>
-        <p class="note">仅此图的实测值。将墨迹长边统一到 1,200 像素后比较，越接近 1 越相似。分数只衡量图形，化学结构仍要独立核对。</p>
-      </div>
-      <div class="viewer">
-        <div class="v-top" role="group" aria-label="对照模式">
-          <button type="button" class="mode" data-view="wipe" aria-pressed="true">拖动对照</button>
-          <button type="button" class="mode" data-view="overlay" aria-pressed="false">叠印</button>
-          <button type="button" class="mode" data-view="differences" aria-pressed="false">查看差异</button>
-          <span class="v-label">原创 PDF · 两个分子</span>
-        </div>
-        <figure class="stage">
-          <div class="pane">
-            <img id="original" src="gallery/original.png" alt="参考图。左侧是水杨酸，右侧是阿司匹林" width="1272" height="482">
-            <img class="after" id="redraw" src="gallery/redraw.png" alt="由 ChemDraw 重新打开后导出的两种分子" width="1272" height="482">
-            <div id="divider" aria-hidden="true"><b>↔</b></div>
-            <input id="wipe" type="range" min="0" max="100" value="48" aria-label="原图显示比例，左右方向键调节">
+        <div class="wide-credit" id="wideCredit"></div>
+        <div class="bench-flex">
+          <div class="scope">
+            <div class="toolbar">
+              <div role="group" aria-label="对照模式" data-label="Comparison mode" class="segments">
+                <button data-view="swipe" aria-pressed="true"><svg><use href="#wipe"/></svg><span data-en="Slide">滑动</span></button>
+                <button data-view="pair" aria-pressed="false"><svg><use href="#split"/></svg><span data-en="Pair">分栏</span></button>
+                <button data-view="overlay" aria-pressed="false"><svg><use href="#venn"/></svg><span data-en="Overlay">叠色</span></button>
+                <button data-view="diff" aria-pressed="false"><svg><use href="#delta"/></svg><span data-en="Diff">差异</span></button>
+              </div>
+              <div class="tools">
+                <button id="shrink" aria-label="缩小" data-label="Zoom out"><svg><use href="#minus"/></svg></button>
+                <button id="reset" aria-label="恢复整图" data-label="Fit drawing">100%</button>
+                <button id="grow" aria-label="放大" data-label="Zoom in"><svg><use href="#plus"/></svg></button>
+                <button id="expandView" aria-label="全屏对照" data-label="Expand comparison"><svg><use href="#expand"/></svg></button>
+              </div>
+            </div>
+            <div class="legend" id="legend"><span data-en="Paper">文献原图</span><span data-en="ChemDraw">ChemDraw 复刻</span></div>
+            <div id="stage" class="stage" data-mode="swipe" tabindex="0" role="group" aria-label="图式对照，可放大拖动" data-label="Scheme comparison, zoom and pan" aria-describedby="viewHint">
+              <div class="pane" id="paneA"><img id="paper" draggable="false" src="lab/04/src.png" alt="论文图式"></div>
+              <div class="pane" id="paneB"><img id="remake" draggable="false" src="lab/04/cdx.png" alt="重绘图式"></div>
+              <div id="slider"><span class="seam" aria-hidden="true"><i><svg><use href="#drag"/></svg></i></span>
+                <input id="wipeRange" type="range" min="0" max="100" value="50" aria-label="调整原图占比" data-label="Share of the paper image">
+              </div>
+              <p hidden id="loading" role="status"></p>
+              <button hidden id="retry" data-en="Retry loading">重新加载图式</button>
+            </div>
+            <div class="underbar">
+              <button class="hotspot" id="focus"><svg><use href="#target"/></svg><span id="focusCap"></span></button>
+              <span id="viewHint"></span>
+              <button id="share" class="plain" aria-label="复制当前对照链接" data-label="Copy this comparison link"><svg><use href="#linkIcon"/></svg><span data-en="Share">分享</span></button>
+            </div>
           </div>
-          <figcaption class="row legend" aria-live="polite"><span id="refLabel">左侧 · PDF 原图</span><span id="newLabel">右侧 · ChemDraw 重绘</span></figcaption>
-        </figure>
-        <div class="links">
-          <a class="link" href="gallery/reference.pdf" download="reference.pdf">原始 PDF ↓</a>
-          <a class="link" href="gallery/replica.cdxml" download="replica.cdxml">重绘 CDXML ↓</a>
-          <a class="link" href="gallery/recipe.json" download="recipe.json">区域标注 JSON ↓</a>
-          <a class="link" href="gallery/comparison.json" download="comparison.json">评分明细 ↓</a>
-          <a class="link" href="gallery/practice.html" download="MolQuill-原子定位练习.html">原子定位练习 ↓</a>
+          <aside class="notes">
+            <div class="locator"><span id="caseNo">04 / 15</span><span id="method"></span></div>
+            <h3 id="caseName" aria-live="polite">多组分组装与六环骨架构建</h3>
+            <div id="notation" hidden><button id="explicit" data-en="Expanded">逐键展开</button><button id="compact" data-en="Brackets">括号表示</button></div>
+            <div id="noteBody">
+              <p id="look"></p>
+              <p class="caution"><strong data-en="Review">复核提示</strong> <span id="warning"></span></p>
+            </div>
+            <dl class="measures">
+              <div><dt data-en="Structures">结构位置</dt><dd id="n"></dd></div>
+              <div><dt data-en="Stroke F1">笔画 F1</dt><dd id="f1"></dd></div>
+              <div><dt data-en="Exact IoU">严格 IoU</dt><dd id="iou"></dd></div>
+            </dl>
+            <p class="caption" id="measureNote" data-en="Similarity of the drawings at 1 px tolerance. Check the chemistry separately.">F1 允许 1 像素偏差。分数衡量图形相似度，化学结构仍需核对。</p>
+            <div class="origin">
+              <p><a id="article" href="https://doi.org/10.3762/bjoc.8.105" target="_blank" rel="noopener noreferrer"></a> <a id="sourcePDF" href="sources.html#s-04" target="_blank" rel="noopener noreferrer"></a></p>
+              <p><a id="credit" href="sources.html#s-04" data-en="Credits &amp; changes">署名与改绘说明</a> · <a id="license" rel="license noopener noreferrer" target="_blank" href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a><strong id="nc" hidden data-en="Noncommercial only">仅限非商业使用</strong></p>
+            </div>
+            <a id="editPack" class="button" href="lab/04/MolQuill-04.zip" download><svg><use href="#download"/></svg><span data-en="Editable files">可编辑图稿</span><small>CDX + CDXML + SDF</small></a>
+          </aside>
         </div>
+      </section>
+    </div>
+    <div class="specimen">
+      <details><summary><span data-en="Structures and checks">本图的结构与核对记录</span><span id="checked"></span></summary>
+      <p id="checks"></p><div id="formulaList"></div><div id="record" aria-live="polite"></div></details>
+      <details id="methods"><summary data-en="How to read the scores">这批图复刻得怎么样</summary>
+        <div class="facts">
+          <div><b>11 / 13</b><p data-en="Vector drawings exported automatically on rerun after fixes. Case 07 needed stereo assignments and 15 needed a graphical transition state. Raster cases 10 and 11 used 174 manual landmarks.">13 张矢量图在改进后重跑，11 张可自动导出。07 需要补录构型，15 需要绘制图形过渡态。另两张位图 10、11 共标了 174 个点。</p></div>
+          <div><b>68 / 111</b><p data-en="Of 111 structure occurrences, 68 have SI composition or PubChem comparisons. Some references also guided reconstruction. Fourteen full figures and one excerpt contain 108 distinct isomeric SMILES.">14 张完整图式和 1 处节选共有 111 个结构位置，按异构 SMILES 去重后有 108 条。68 处与补充材料组成或 PubChem 对照过，部分参照也用于补录。</p></div>
+          <div><b>94.9%</b><p data-en="Mean stroke F1 across 15 reviewed drawings with expanded repeats. At a 1,200 px ink extent, F1 allows 1 px error. Mean exact ink IoU is 66.2%. Neither measures chemical accuracy.">15 张复核稿等权平均笔画 F1，重复单元采用展开稿。墨迹长边统一至 1,200 像素，允许 1 像素偏差。严格墨迹交并比均值为 66.2%。两个分数都不代表结构正确率。</p></div>
+          <div><b>85 / 94</b><p data-en="85 straight arrows have assigned molecular endpoints. In 23 cases ChemDraw inferred different participants. Read the linked CDXML for reviewed roles. A drawn arrow need not represent a productive step.">94 支直箭头中有 85 支标明结构两端，23 支与 ChemDraw 自动推断的关系不同。读取反应关系请使用下载包里的 linked.cdxml。直箭头数量不能直接换算成反应步数。</p></div>
+        </div>
+        <p data-en="These are reruns on reviewed examples. Performance on unseen papers may differ. Original crops are registered by uniform scaling and translation. In overlay mode dark ink is shared. Difference mode highlights unmatched strokes beyond 1 px.">本批图参与过软件调整，重跑结果无法预测新论文的成功率。裁图只做等比缩放和平移。叠色图中深色是重合墨迹，差异图突出相距超过 1 像素的笔画。</p>
+        <a class="plain" href="sources.html"><span data-en="View all sources and licences">所有论文与许可</span><svg><use href="#arrow"/></svg></a>
+      </details>
+    </div>
+    <div class="atlas-links"><a class="plain" href="sources.html"><span data-en="Sources &amp; licences">论文与图式许可</span><svg class="sm"><use href="#arrow"/></svg></a>
+      <a class="plain" id="offlineAtlas" href="downloads/MolQuill-0.3.1-atlas.zip" download><svg class="sm"><use href="#download"/></svg><span data-en="Offline atlas · ZIP">离线图册 · ZIP</span></a>
+      <span class="note" data-en="15 comparisons with editable files. Cases 10 and 11 are noncommercial only.">含 15 组对照和可编辑文件。10、11 仅限非商业使用。</span>
+    </div>
+  </div>
+</section>
+<section id="gallery" class="wrap examples">
+  <div class="section-heading"><div><div class="kicker"><span>02</span> &nbsp; / &nbsp; Drawing studio</div><h2 data-en="Start with a prompt">从一句指令开始</h2></div>
+  <p data-en="Try nine original examples. Copy a prompt, inspect the input or open the drawing in ChemDraw.">九组原创示例。选一张，复制提示词给你的 AI，或直接下载图稿，在 ChemDraw 里改一改。</p></div>
+  <div id="tabs" role="group" aria-label="示例类别" data-label="Example topics"></div>
+  <div class="sample">
+    <button class="sample-art" id="showSample" aria-haspopup="dialog" aria-label="打开大图" data-label="Enlarge example"><img id="sampleImg" loading="lazy" src="gallery/series.png" alt="共同骨架"><svg><use href="#expand"/></svg></button>
+    <div class="sample-note"><div class="kicker" id="samplePos">Example 01 / 09</div><h3 id="sampleName"></h3><blockquote id="prompt"></blockquote>
+      <button class="plain" data-copy="prompt"><svg><use href="#copy"/></svg><span data-en="Copy prompt">复制提示词</span></button>
+      <div class="filelinks"><a download id="exampleXML" href="gallery/series.cdxml">CDXML ↓</a><a download id="exampleCode" href="examples/series.json">JSON ↓</a><a download id="examplePNG" href="gallery/series.png">PNG ↓</a></div>
+    </div>
+  </div>
+  <div id="rebuild"><a href="gallery/practice.html" target="_blank" rel="noopener noreferrer" class="plain"><span data-en="Try manual atom placement">试试手动定位原子</span><svg><use href="#ext"/></svg></a>
+    <a href="guide.html#rebuild" class="plain"><span data-en="Original two-molecule exercise (中文)">水杨酸与阿司匹林重绘练习</span><svg><use href="#arrow"/></svg></a></div>
+</section>
+<section id="start" class="install-section">
+  <div class="wrap setup">
+    <div>
+      <div class="kicker"><span>03</span> &nbsp; / &nbsp; Get started</div>
+      <h2 data-en="Install MolQuill">让 AI 用上 MolQuill</h2>
+      <p data-en="You need Python 3.11+ and internet access for setup. Drawing runs locally. The native CDX workflow requires an idle, licensed Windows copy of ChemDraw with COM support. Other platforms can produce editable CDXML, SVG and PNG.">需要 Python 3.11 或更高版本。首次安装需联网，绘图在本地完成。原生 CDX 需要已激活、空闲且支持 COM 的 Windows 版 ChemDraw。其他环境可生成可编辑的 CDXML、SVG 和 PNG。</p>
+      <div class="actions"><a class="button" href="downloads/molquill-chemdraw-0.3.1-source.zip" download><svg><use href="#download"/></svg><span data-en="Source &amp; installer">源码及安装程序</span><small>v0.3.1</small></a>
+      <a class="plain" download href="downloads/molquill-chemdraw-0.3.1.zip"><span data-en="Standalone Skill">独立 Skill</span><svg><use href="#download"/></svg></a></div>
+      <div class="more-links">
+        <a href="https://github.com/huangchengzhi123/molquill-chemdraw/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer" id="help" data-en="Guide ↗">中文指南 ↗</a>
+        <a href="downloads/molquill_chemdraw-0.3.1-py3-none-any.whl" download>Wheel ↓</a>
+        <a href="downloads/SHA256SUMS-0.3.1.txt">SHA-256</a>
+        <a href="gallery/overview.pdf" download data-en="Overview PDF ↓">一页介绍 PDF ↓</a>
+        <a href="downloads/MolQuill-0.3.1-examples.zip" download data-en="9 CDX examples ↓">9 组原生 CDX ↓</a>
+        <a href="downloads/MolQuill-0.3.1-offline.html" download data-en="Offline exercises (中文) ↓">离线练习页 ↓</a>
       </div>
     </div>
-  </section>
-  <section class="page section" id="gallery">
-    <div class="row introline">
-      <div><div class="eyebrow">02 &nbsp; / &nbsp; Gallery</div><h2>从一条指令，到一张图稿。</h2></div>
-      <p class="text">点图放大，下载 CDXML 直接编辑。想复用版式，可以把示例输入文件和提示词一起交给 AI。</p>
+    <div class="terminal">
+      <label for="client" data-en="Choose a client">选择使用方式</label>
+      <select id="client"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="gemini">Gemini CLI</option><option value="cursor">Cursor</option><option value="copilot">GitHub Copilot</option><option value="mcp">MCP · stdio</option><option value="cli">CLI</option></select>
+      <p id="step1"></p><div class="command"><code id="installCode">python install.py --client codex --scope user --paper</code><button data-copy="installCode" aria-label="复制安装命令" data-label="Copy setup command"><svg><use href="#copy"/></svg></button></div>
+      <p id="step2"></p><div class="command"><code id="tryCode"></code><button data-copy="tryCode" aria-label="复制试用指令" data-label="Copy example"><svg><use href="#copy"/></svg></button></div>
+      <p id="tip"></p>
+      <details><summary data-en="Installing the standalone Skill">如果下载的是独立 Skill</summary>
+      <p data-en="Move the extracted molquill-chemdraw folder into the client’s skills directory. In that folder, run the command below. Existing installations are never overwritten by the installer. Back up your own edits before an upgrade.">把解压出的 molquill-chemdraw 文件夹放进客户端技能目录，在该文件夹执行下面的命令。安装器会保留已有目录，升级前请另存个人修改。</p>
+      <div class="command"><code id="skillCode">python scripts/setup_env.py --paper</code><button data-copy="skillCode" aria-label="复制独立技能命令" data-label="Copy Skill command"><svg><use href="#copy"/></svg></button></div></details>
     </div>
-    <div role="group" aria-label="选择图稿类型" class="tabs">
-      <button type="button" class="tab" data-example="series" aria-pressed="true">共同骨架</button>
-      <button type="button" class="tab" data-example="route" aria-pressed="false">两步反应</button>
-      <button type="button" class="tab" data-example="peptide" aria-pressed="false">环六肽</button>
-      <button type="button" class="tab" data-example="stereo" aria-pressed="false">立体化学</button>
-      <button type="button" class="tab" data-example="chinese" aria-pressed="false">中文标注</button>
-      <button type="button" class="tab" data-example="reaction" aria-pressed="false">黑白反应式</button>
-      <button type="button" class="tab" data-example="atlas" aria-pressed="false">分子图集</button>
-      <button type="button" class="tab" data-example="ions" aria-pressed="false">离子与同位素</button>
-      <button type="button" class="tab" data-example="formula" aria-pressed="false">分子式排版</button>
-    </div>
-    <div class="plate">
-      <button type="button" aria-haspopup="dialog" aria-label="放大当前图稿" class="preview" id="zoom"><img src="gallery/series.png" id="sample" loading="lazy" alt="三种芳香族氨基酸的相同骨架与不同羟基"><span class="zoom" aria-hidden="true">放大 ⤢</span></button>
-      <div class="recipe">
-        <span class="smallcap" id="counter">Example 01 / 09</span>
-        <h3 id="task" aria-live="polite">对齐骨架，标出差异</h3>
-        <blockquote id="prompt">用 MolQuill 将 L-苯丙氨酸、L-酪氨酸和左旋多巴横排。以 L-苯丙氨酸为共同骨架，把新增的羟基标成玫红色。标出分子式，检查三个手性中心，交付可编辑的 ChemDraw 图稿和预览。</blockquote>
-        <button type="button" class="soft" data-copy="prompt">复制提示词 <span aria-hidden="true">⧉</span></button>
-        <div class="links"><a id="editable" class="link" href="gallery/series.cdxml" download="series.cdxml">下载 CDXML ↓</a>
-          <a id="example" class="link" href="examples/series.json" download="series.json">输入 JSON ↓</a>
-          <a id="picture" class="link" href="gallery/series.png" download="series.png">预览 PNG ↓</a></div>
-      </div>
-    </div>
-    <noscript>切换图稿和对照模式需要 JavaScript。当前显示的文件仍可下载。</noscript>
-  </section>
-  <section class="setup section" id="start">
-    <div class="page row">
-      <div class="copy">
-        <div class="eyebrow">03 &nbsp; / &nbsp; Start</div>
-        <h2>让你的 AI<br>用上 MolQuill。</h2>
-        <p class="text">有 Python 3.11 或更高版本即可开始安装。首次安装需要联网下载依赖。绘图和图像识别都能在本机完成。</p>
-        <p class="text" style="margin-top:14px">原生 CDX 需要已激活且空闲的 Windows 版 ChemDraw。其他环境可生成可编辑的 CDXML、SVG 和 PNG。</p>
-        <div class="links kit" aria-label="安装文件">
-          <a class="soft" href="downloads/molquill-chemdraw-0.2.1-source.zip" download>完整源码包 <span aria-hidden="true">↓</span></a>
-          <a class="link" href="downloads/molquill-chemdraw-0.2.1.zip" download>独立技能包 ↓</a>
-        </div>
-        <div class="links">
-          <a class="link" href="downloads/MolQuill-0.2.1-full.zip" download>含原生 CDX 的完整套装 ↓</a>
-          <a class="link" href="gallery/overview.pdf" download="MolQuill-一页介绍.pdf">一页介绍 PDF ↓</a>
-        </div>
-        <p class="offline">离线分享时，<a class="link" href="downloads/MolQuill-0.2.1-offline.html" download="MolQuill-介绍页.html">保存一份互动介绍页 ↓</a></p>
-        <div class="links extras">
-          <a class="link" href="https://github.com/huangchengzhi123/molquill-chemdraw/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer">中文指南 ↗</a>
-          <a class="link" href="https://github.com/huangchengzhi123/molquill-chemdraw" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          <a class="link" href="downloads/molquill_chemdraw-0.2.1-py3-none-any.whl" download>Wheel ↓</a>
-          <a class="link" href="downloads/SHA256SUMS.txt" download>SHA-256 ↓</a>
-          <a href="#top" class="link">顶部 ↑</a>
-        </div>
-      </div>
-      <div class="steps">
-        <label for="client">选择使用方式</label>
-        <select id="client"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="gemini">Gemini CLI</option><option value="cursor">Cursor</option><option value="copilot">GitHub Copilot</option><option value="mcp">MCP · 本地 stdio</option><option value="cli">Python 命令行</option></select>
-        <p class="step" id="first">解压完整源码包，在含有 install.py 的目录打开终端。以下命令会安装用户级技能及文献重绘组件。</p>
-        <div class="cmd"><code id="install">python install.py --client codex --scope user --paper</code><button type="button" data-copy="install" aria-label="复制安装命令">复制</button></div>
-        <p class="step" id="then">重启客户端后开启新会话，试试下面的指令。</p>
-        <div class="cmd"><code id="try">用 $molquill-chemdraw 画咖啡因，标出中英文名称和分子式，返回可编辑的 ChemDraw 文件与预览图。</code><button type="button" data-copy="try" aria-label="复制示例指令">复制</button></div>
-        <p class="note" id="hint">若已安装可直接试用。独立技能包请在技能目录执行 python scripts/setup_env.py --paper。安装器会保留现有目录。</p>
-        <details><summary>哪些文献图需要特别留意？</summary>
-          <p>先用 recover 查找原始 CDX、CDXML 或带坐标的结构文件。普通 PDF 或截图可以用 scan 框选分子，再用 annotate 定位箭头和文字。有独立结构时还能用 trace 在原图上逐个定位原子。没有参照的识别结果只能当草稿。</p>
-          <p>核对实楔与虚楔、双键几何、上下标、电荷和缩写。模糊扫描、金属配位、通式、聚合物或复杂立体表示可能需要人工处理。只有分子式时只排版，不猜结构。</p>
-        </details>
-        <details><summary>文件会发到哪里？</summary>
-          <p>本页展示项目附带的原创示例，不会上传你的文件。技能默认离线绘图。联网查名需要另行指定。将文献发送给 AI 或通过 MCP 预览时，请先确认客户端的数据处理设置和文献使用权限。</p>
-        </details>
-      </div>
-    </div>
-  </section>
+  </div>
+</section>
 </main>
-<footer><div class="page row"><div><span class="footname">MolQuill</span> &nbsp; · &nbsp; <a class="link" href="https://github.com/huangchengzhi123/molquill-chemdraw/blob/main/LICENSE">MIT License</a> &nbsp; / &nbsp; v0.2.1</div><div>独立开源项目，与 ChemDraw 的开发商无隶属关系。</div></div></footer>
-<dialog id="lightbox" aria-labelledby="largeTitle"><div class="row"><strong id="largeTitle">示例图稿</strong><button id="close" type="button">关闭 ×</button></div><img id="large" alt="图稿大图"></dialog>
-<div class="toast" role="status" id="toast" aria-live="polite"></div>
-<script>
-"use strict";
-const files = {/*INLINE_ASSETS*/};
-const asset = path => files[path] || path;
-const $ = id => document.getElementById(id);
-const all = s => Array.from(document.querySelectorAll(s));
-const samples = {
-  series: [$("task").textContent,$("prompt").textContent],
-  route: ["用统一尺度画两步反应","用 MolQuill 按 route.json 画两行反应。第一行是苯甲酸和甲醇生成苯甲酸甲酯与水的平衡反应，第二行是苯甲酸甲酯与氨生成苯甲酰胺和甲醇。对齐共同骨架，分别核对原子与电荷守恒。交付可编辑文件。"],
-  peptide: ["从六个残基画出一条环","用 MolQuill 画序列 GFPAGL 的头尾酰胺环肽。按标准 L 型残基处理，保留甘氨酸的无手性特征。标出分子式，检查环闭合、酰胺方向及所有手性中心，交付 ChemDraw 文件。"],
-  stereo: ["把两类立体差异放在一起","用 MolQuill 将 (S)-乳酸和 (R)-乳酸放在第一行，把 (E)- 和 (Z)-1,2-二氟乙烯放在第二行。分别标出构型，检查实楔、虚楔和双键两侧的取向，保存为可编辑结构。"],
-  chinese: ["从表格批量生成中英图注","用 MolQuill 读取 chinese.csv，将阿司匹林、咖啡因、对乙酰氨基酚横排为三列。主标签用中文，下方加上英文名与分子式，标题用“常见化合物”。检查中文字体后交付可编辑文件。"],
-  reaction: ["保留反应式的每个对象","用 MolQuill 按 reaction.json 绘制乙酸与乙醇生成乙酸乙酯与水的反应式。使用黑白期刊风格。用平衡箭头，保留文件里给出的上下标注，核对原子数和电荷并返回可编辑文件。"],
-  atlas: ["让六个分子共用一套版式","用 MolQuill 按 atlas.json 排成两行三列，依次画阿司匹林、咖啡因、L-苯丙氨酸、L-抗坏血酸、烟酰胺和 L-脯氨酸。使用统一键长、元素配色和分子式标签。检查立体化学后交付文件。"],
-  ions: ["电荷和同位素放到准确位置","用 MolQuill 画乙酸钠、两性离子形式的 L-丙氨酸及甲基碳用碳-13 标记的乙酸。把电荷和质量数标在相应原子上，核对盐的组分与手性，输出可编辑结构和预览。"],
-  formula: ["让上下标也能单独编辑","用 MolQuill 排版 NH4+、CuSO4·5H2O、[Fe(CN)6]^3- 和 ^13CH4，采用两列投影风格。检查结晶水、电荷、同位素和下标。只排版文字，不推断分子连接。"]
-};
-function press(nodes,active) {nodes.forEach(b=>b.setAttribute("aria-pressed",String(b===active)));}
-function message(t) {
-  $("toast").textContent=t;
-  clearTimeout(message.timer); message.timer=setTimeout(()=>{$("toast").textContent="";},2900);
-}
-$("stereo").addEventListener("click",()=>{
-  const on=$("stereo").getAttribute("aria-pressed")!=="true";
-  $("stereo").setAttribute("aria-pressed",String(on));
-  $("stereo").textContent=on?"收起标记":"定位手性中心";
-  all(".stereo-mark,.st-area").forEach(el=>{el.hidden=!on;});
-});
-$("wipe").addEventListener("input",()=>{
-  const x=$("wipe").value+"%";
-  $("divider").style.left=x; $("redraw").style.clipPath="inset(0 0 0 "+x+")";
-  $("wipe").setAttribute("aria-valuetext","原图占 "+x);
-});
-const modes=all(".mode");
-modes.forEach(b=>b.addEventListener("click",()=>{
-  press(modes,b);
-  const kind=b.dataset.view, split=kind==="wipe", diff=kind==="differences";
-  $("original").src=asset("gallery/"+(split?"original":kind)+".png");
-  $("original").alt=split?"PDF 原图":(diff?"超过三像素容差的笔画差异":"原图与重绘的双色叠印");
-  ["redraw","divider","wipe"].forEach(id=>{$(id).hidden=!split;});
-  if(split){
-    $("refLabel").textContent="左侧 · PDF 原图"; $("newLabel").textContent="右侧 · ChemDraw 重绘";
-  } else {
-    $("refLabel").innerHTML='<i class="key before-key"></i>原图独有'+(diff?" · 超出容差":"");
-    $("newLabel").innerHTML='<i class="key after-key"></i>重绘独有'+(diff?" · 超出容差":"");
-  }
-}));
-const tabs=all(".tab");
-function link(id,path){
-  $(id).href=asset(path); $(id).download=path.split("/").pop();
-}
-tabs.forEach((b,i)=>b.addEventListener("click",()=>{
-  press(tabs,b);
-  const key=b.dataset.example, sample=samples[key], ext=key==="chinese"?"csv":"json";
-  $("counter").textContent="Example "+String(i+1).padStart(2,"0")+" / 09";
-  $("task").textContent=sample[0]; $("prompt").textContent=sample[1];
-  $("sample").src=asset("gallery/"+key+".png"); $("sample").alt=b.textContent+" · "+sample[0];
-  link("editable","gallery/"+key+".cdxml"); link("picture","gallery/"+key+".png");link("example","examples/"+key+"."+ext);
-  $("example").textContent="输入 "+ext.toUpperCase()+" ↓";
-}));
-$("zoom").addEventListener("click",()=>{
-  $("largeTitle").textContent=$("task").textContent; $("large").src=$("sample").src; $("large").alt=$("sample").alt;
-  if(typeof $("lightbox").showModal==="function") $("lightbox").showModal();
-  else $("picture").click();
-});
-$("close").addEventListener("click",()=>$("lightbox").close());
-$("lightbox").addEventListener("click",e=>{if(e.target===$("lightbox")) $("lightbox").close();});
-const initial=Object.fromEntries(["first","then","try","hint"].map(k=>[k,$(k).textContent]));
-$("client").addEventListener("change",()=>{
-  const c=$("client").value;
-  Object.entries(initial).forEach(([k,v])=>{$(k).textContent=v;});
-  $("install").textContent="python install.py --client "+c+" --scope user --paper";
-  if(c!=="codex") $("try").textContent=initial.try.replace("$molquill-chemdraw","molquill-chemdraw 技能");
-  if(c==="mcp"||c==="cli"){
-    $("first").textContent="解压完整源码，在项目根目录中使用独立的 Python 环境执行下面的安装命令。";
-    $("install").textContent='python -m pip install ".['+(c==="mcp"?"mcp,":"")+'paper]"\npython -m molquill setup-paper';
-    if(c==="mcp"){
-      $("then").textContent="在支持本地 stdio 的客户端里，把下列命令拆成程序和参数。将 python 和输出目录换成绝对路径。";
-      $("try").textContent="python -m molquill mcp --root drawings --engine auto";
-      $("hint").textContent="默认只提供六项绘图工具。要处理文献，请另建专用输入文件夹，使用 --inbox 指定。仅放入同意由客户端读取的文件。";
-    }else{
-      $("then").textContent="在项目根目录试画咖啡因，或复现上面的双分子示例。";
-      $("try").textContent="python -m molquill draw --name caffeine --show-formula --out caffeine\npython -m molquill replicate --input gallery/reference.pdf --map gallery/recipe.json --out replica";
-      $("hint").textContent="输出使用新的文件夹。核对时打开 replica/review.html 及 recognition.json。";
-    }
-  }
-});
-all("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{
-  const el=$(b.dataset.copy);
-  try{
-    await navigator.clipboard.writeText(el.textContent);
-    message("已复制，可以粘贴了");
-  }catch{
-    const range=document.createRange();range.selectNodeContents(el);
-    window.getSelection().removeAllRanges();window.getSelection().addRange(range);
-    message("文字已选中，请按 Ctrl+C 或 ⌘C 复制");
-  }
-}));
-</script>
+<footer class="wrap">
+  <a href="#top" class="word"><img width="30" height="32" src="mark.svg" alt="">MolQuill</a>
+  <p><span data-en="Independent project. ChemDraw is a separate product. No file uploads on this site.">独立开源项目，与 ChemDraw 开发商无隶属关系。本页不上传文件。</span><br>
+    <a href="LICENSE" data-en="MIT code">代码 MIT</a> · <a href="sources.html" data-en="Artwork credits &amp; licences">图式来源与许可</a> · <a href="https://github.com/huangchengzhi123/molquill-chemdraw" rel="noopener noreferrer" target="_blank">GitHub</a></p>
+  <a href="#top" class="plain"><span data-en="Top">顶部</span> ↑</a>
+</footer>
+<dialog id="indexDialog" aria-labelledby="indexTitle">
+  <div class="dhead"><h3 id="indexTitle" data-en="Scheme index">图式目录</h3><button class="square" data-close aria-label="关闭目录" data-label="Close index"><svg><use href="#close"/></svg></button></div>
+  <label class="searchbox"><svg><use href="#glass"/></svg><input type="search" id="find" autocomplete="off" autofocus aria-label="筛选图式" data-label="Filter schemes" placeholder="按图号、作者、分子式或 DOI 搜索"></label>
+  <div id="indexList"></div>
+</dialog>
+<dialog id="pictureDialog" aria-labelledby="artTitle"><div class="dhead"><h3 id="artTitle"></h3><button class="square" data-close aria-label="关闭大图" data-label="Close example"><svg><use href="#close"/></svg></button></div><img alt="" id="fullArt"></dialog>
+<dialog id="zoomDialog" aria-label="放大对照" data-label="Expanded comparison"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

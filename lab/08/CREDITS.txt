@@ -1,0 +1,22 @@
+MolQuill   ·   08 / 15   ·   炔丙醇 7 的立体选择性构建 / Stereoselective construction of alcohol 7
+
+Palakodety Radha Krishna, Krishnarao Lopinti, K L N Reddy
+A short stereoselective synthesis of (+)-(6R,2′S)-cryptocaryalactone via ring-closing metathesis
+Beilstein J. Org. Chem. (2009)   ·   Scheme 1   ·   PDF p. 3
+https://doi.org/10.3762/bjoc.5.14
+© 2009 P. Radha Krishna et al.
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Interactive comparison / 互动对照    https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=08#lab
+Full credits / 完整署名    https://huangchengzhi123.github.io/molquill-chemdraw/sources.html#s-08
+
+原图取自上述论文，经过裁切、等比缩放和平移。MolQuill 贡献者重建结构、排版并复核图稿。改绘文件沿用原图所列许可，不适用程序的 MIT 许可。使用时请保留论文标题、作者、出处、许可链接和改动说明。论文作者与出版方未为本项目背书。
+Source artwork cropped, uniformly scaled and translated for comparison. MolQuill contributors reconstructed and reviewed the editable drawings. The above licence also applies to these adaptations. Retain the title, authors, source, licence and change notices. No endorsement is implied. The material is supplied without warranty. The MIT licence for the software is separate.
+
+比较 11 的 OPMB 与 7 的 PMBO。氧应在靠近连接键的一侧。修复文字朝向后，右侧羟基露出，羟基下方的两道短线可见。
+补充材料中 9、10、11、7 的组成及标题中指定的构型均相符。7 按 3S、5R 复核。10 的缩醛中心未指定，不应擅自填入。
+Compare OPMB in 11 with PMBO in 7. The oxygen must face the bond. Reversing the label exposes the OH and two short hatch marks below it.
+SI compositions and the specified descriptors agree for 9, 10, 11 and 7. Compound 7 was checked as 3S,5R. The acetal centre of 10 remains unspecified.
+
+CDX 为 ChemDraw 23.1.1.3 实际保存并重开的复核图。分子、箭头和文字可编辑。自动推断的反应参与者可能有误，读取关系请用带 linked 标志的 CDXML。SDF 仅记录分子。请结合论文核对立体化学、缩写、混合物和反应条件。
+The CDX was saved and reopened in ChemDraw 23.1.1.3. Use the linked CDXML for reviewed arrow roles. Automatic role assignment can differ. The SDF contains individual molecules. Verify stereochemistry, abbreviations, mixtures and captions against the source before reuse.
