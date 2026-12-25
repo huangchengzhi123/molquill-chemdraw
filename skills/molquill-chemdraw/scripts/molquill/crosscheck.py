@@ -20,6 +20,7 @@ _OFFSETS = {
     "[M+H]+": {"H": 1},
     "[M+Na]+": {"Na": 1},
     "[M+K]+": {"K": 1},
+    "[M+NH4]+": {"N": 1, "H": 4},
     "[M-H]-": {"H": -1},
 }
 
@@ -28,7 +29,7 @@ class Evidence(Spec):
     position: int = Field(ge=1, le=48)
     source: str = Field(min_length=1, max_length=512)
     formula: str | None = Field(None, min_length=1, max_length=160)
-    ion: Literal["M", "[M]+", "[M+H]+", "[M+Na]+", "[M+K]+", "[M-H]-"] = "M"
+    ion: Literal["M", "[M]+", "[M+H]+", "[M+Na]+", "[M+K]+", "[M+NH4]+", "[M-H]-"] = "M"
     inchikey: str | None = Field(None, pattern=r"^[A-Z]{14}-[A-Z]{10}-[A-Z]$")
 
     @model_validator(mode="after")

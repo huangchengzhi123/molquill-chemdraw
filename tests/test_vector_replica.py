@@ -440,3 +440,30 @@ def test_ambiguous_reference_formula_is_rejected(value):
 
     with pytest.raises(ValueError):
         Evidence(position=1, source="example", formula=value)
+
+
+@pytest.mark.parametrize(
+    "smiles,ion_formula,neutral",
+    [
+        ("CCO", "C2H10NO", "C2H6O"),
+        ("CC(N)=O", "C2H9N2O", "C2H5NO"),
+        ("CSCCO", "C3H12NOS", "C3H8OS"),
+    ],
+)
+def test_ammonium_adduct_needs_one_extra_n_and_four_h(tmp_path, smiles, ion_formula, neutral):
+    from molquill.crosscheck import Evidence, References, crosscheck
+
+    source = tmp_path / "input"
+    draw(Figure(molecules=[Item(smiles=smiles)]), source, "portable")
+    sha = hashlib.sha256((source / "figure.cdxml").read_bytes()).hexdigest()
+    refs = References(
+        source_cdxml_sha256=sha,
+        evidence=[
+            Evidence(position=1, source="measured ion", formula=ion_formula, ion="[M+NH4]+"),
+            Evidence(position=1, source="neutral formula", formula=neutral, ion="[M+NH4]+"),
+        ],
+    )
+    rows = crosscheck(source, refs)["comparisons"]
+    assert rows[0]["match"] and rows[0]["predicted_formula"] == ion_formula
+    assert rows[0]["drawn_formula"] == neutral
+    assert not rows[1]["match"]

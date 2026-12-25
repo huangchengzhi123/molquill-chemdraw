@@ -54,7 +54,7 @@ Copy the CDXML digest from `records/inventory.json`. Use 1-based molecular posit
 }
 ```
 
-Run `molquill crosscheck draft --against evidence.json`. Copy the formula as reported, without the charge. When a source lists the ion's composition, select `[M]+`, `[M+H]+`, `[M+Na]+`, `[M+K]+` or `[M-H]-`. Use `M` (default) for neutral composition. Only single, neutral drawings with no isotope labels support formula checks. Enter element symbols with optional counts in any order, each once. No salts, parentheses or isotope shorthand. Use a specific locator for each record, such as DOI, scheme, compound and SI page. No network access is used.
+Run `molquill crosscheck draft --against evidence.json`. Copy the formula as reported, without the charge. When a source lists the ion's composition, select `[M]+`, `[M+H]+`, `[M+Na]+`, `[M+K]+`, `[M+NH4]+` or `[M-H]-`. For an ammonium adduct the reported composition includes one additional N and four additional H atoms. Use `M` (default) for neutral composition. Only single, neutral drawings with no isotope labels support formula checks. Enter element symbols with optional counts in any order, each once. No salts, parentheses or isotope shorthand. Use a specific locator for each record, such as DOI, scheme, compound and SI page. No network access is used.
 
 The result compares the supplied data to the verified CDXML. A discrepancy returns exit code 3 and both values. Investigate the printed formula, mass, structural assignment, adduct and source location before making a correction. Agreement of formulas alone cannot establish identity. An InChIKey compares the standardized representation within the stereochemical scope of InChI. Neither check grants approval of the draft.
 
