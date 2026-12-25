@@ -38,10 +38,11 @@ def lookup(query: str) -> dict:
     return hits[0]
 
 
-def parse_smiles(smiles: str) -> Chem.Mol:
+def parse_smiles(smiles: str, *, keep_hydrogens=False) -> Chem.Mol:
     if any(c.isspace() for c in smiles) or "|" in smiles:
         raise ValueError("Use plain isomeric SMILES without names, whitespace or CXSMILES fields")
     params = Chem.SmilesParserParams()
+    params.removeHs = not keep_hydrogens
     params.parseName = False
     params.allowCXSMILES = False
     with rdBase.BlockLogs():
@@ -95,6 +96,30 @@ def peptide(sequence: str, cyclic: bool) -> Chem.Mol:
     return mol
 
 
+def allene_center(atom):
+    return (
+        atom.GetAtomicNum() == 6
+        and atom.GetDegree() == 2
+        and all(
+            b.GetBondType() == Chem.BondType.DOUBLE and b.GetOtherAtom(atom).GetAtomicNum() == 6
+            for b in atom.GetBonds()
+        )
+    )
+
+
+def allene_terminal(mol, index):
+    carbon = mol.GetAtomWithIdx(index)
+    if carbon.GetAtomicNum() != 6 or carbon.GetDegree() != 3:
+        return False
+    for b in carbon.GetBonds():
+        if b.GetBondType() != Chem.BondType.DOUBLE:
+            continue
+        middle = b.GetOtherAtom(carbon)
+        if allene_center(middle):
+            return True
+    return False
+
+
 def check_scope(mol: Chem.Mol) -> None:
     if not (0 < mol.GetNumAtoms() <= MAX_ATOMS):
         raise ValueError(f"Expected 1–{MAX_ATOMS} atoms per item")
@@ -139,6 +164,9 @@ class Entry:
     formula: str
     marks: set[int] = field(default_factory=set)
     marked_bonds: set[int] = field(default_factory=set)
+    atom_ink: dict[int, str] = field(default_factory=dict)
+    bond_ink: dict = field(default_factory=dict)
+    allene_dots: set[int] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
     geometry: dict = field(default_factory=dict)
     expected: str = ""
@@ -207,12 +235,12 @@ def resolve(item: Item) -> Entry:
             raise ValueError("Cannot parse InChI")
         source = "InChI"
     else:
-        mol = parse_smiles(item.smiles)
+        mol = parse_smiles(item.smiles, keep_hydrogens=item.keep_hydrogens)
         source = "SMILES"
     check_scope(mol)
     mol.SetIntProp("_MolFileChiralFlag", 1)
     entry = Entry(item, mol, source, CalcMolFormula(mol, True, False), expected=canonical(mol))
-    entry.groups = groups(mol, item.abbreviate)
+    entry.groups = groups(mol, item.abbreviate, item.abbreviation_sites, item.left_abbreviations)
     if item.molblock and "V2000" in item.molblock and "@" in entry.expected:
         flags = [line[12:15].strip() for line in item.molblock.splitlines() if "V2000" in line]
         if flags != ["1"]:

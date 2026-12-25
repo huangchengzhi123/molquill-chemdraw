@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 from rdkit import Chem
 
-from .chemistry import Entry
+from .chemistry import Entry, allene_center, allene_terminal
 from .geometry import _edges, _quality
 from .layout import THEMES, Page, Shape, Structure
 from .schema import Figure
@@ -23,8 +23,12 @@ def _bond(mol, pair):
 
 
 def _display_bonds(mol, pose):
-    if len({a for a, _ in pose.wedge_bonds}) != len(pose.wedge_bonds):
-        raise ValueError("Choose one wedge per stereocentre")
+    from collections import Counter
+
+    counts = Counter(a for a, _ in pose.wedge_bonds)
+    for a, n in counts.items():
+        if a >= mol.GetNumAtoms() or (n > 1 and (n > 2 or mol.GetAtomWithIdx(a).GetDegree() != 4)):
+            raise ValueError("Two wedge bonds require a fully drawn tetrahedral centre")
     touched = set()
     for pair in pose.wedge_bonds:
         bond = _bond(mol, pair)
@@ -59,6 +63,8 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
     c = spec.canvas
     t = replace(THEMES[spec.style], bond=c.bond, width=c.stroke, font=c.font)
     page = Page(t, c.width, c.height, spacing=c.spacing, margin=c.margin, font_name=c.font_name)
+    page.bold_width = c.bold_width
+    page.hash_spacing = c.hash_spacing
 
     def point(pair):
         x, y = pair
@@ -91,6 +97,66 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
         mol.RemoveAllConformers()
         mol.AddConformer(conf)
         _display_bonds(mol, pose)
+        for atom in pose.allene_dots:
+            if (
+                atom >= mol.GetNumAtoms()
+                or atom in entry.allene_dots
+                or not allene_center(mol.GetAtomWithIdx(atom))
+                or any(atom in g.members for g in entry.groups)
+            ):
+                raise ValueError("Only distinct, visible C=C=C centres may carry allene dots")
+            entry.allene_dots.add(atom)
+        if entry.allene_dots:
+            entry.warnings.append(
+                "Allene centre dots are editable vector marks. Reposition them if you move the underlying atoms."
+            )
+        for tint in pose.atom_ink:
+            if tint.atom >= mol.GetNumAtoms() or tint.atom in entry.atom_ink:
+                raise ValueError("Expected a distinct atom index for each colour")
+            entry.atom_ink[tint.atom] = tint.color
+        for tint in pose.bond_ink:
+            bond = _bond(mol, tint.atoms)
+            if bond.GetIdx() in entry.bond_ink or (tint.bold and bond.HasProp("_mqWedgeFrom")):
+                raise ValueError("A bond can have one compatible drawing style")
+            if tint.wavy:
+                potential = {
+                    int(v.centeredOn)
+                    for v in Chem.FindPotentialStereo(mol)
+                    if str(v.type) == "Atom_Tetrahedral" and str(v.specified) == "Unspecified"
+                }
+                if (
+                    tint.bold
+                    or tint.double_position
+                    or tint.allene_projection
+                    or bond.HasProp("_mqWedgeFrom")
+                    or bond.GetBondType() != Chem.BondType.SINGLE
+                    or not set(tint.atoms).intersection(potential)
+                    or any(
+                        mol.GetAtomWithIdx(a).GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED
+                        for a in tint.atoms
+                    )
+                ):
+                    raise ValueError(
+                        "A wavy bond needs an unspecified tetrahedral centre and cannot mask known stereo"
+                    )
+                entry.warnings.append(
+                    "Wavy bond preserves the unspecified configuration at a potential stereocentre."
+                )
+            if tint.allene_projection:
+                if (
+                    tint.bold
+                    or tint.double_position
+                    or bond.HasProp("_mqWedgeFrom")
+                    or bond.GetBondType() != Chem.BondType.SINGLE
+                    or not allene_terminal(mol, tint.atoms[0])
+                ):
+                    raise ValueError(
+                        "Projection marks require a single bond from a terminal allene carbon"
+                    )
+                msg = "Allene projection retained in CDXML. Absolute axial configuration is not verified by the graph check."
+                if msg not in entry.warnings:
+                    entry.warnings.append(msg)
+            entry.bond_ink[bond.GetIdx()] = tint
         entry.geometry = {"layout": "source-canvas", **metrics}
         page.graphs.append(Structure(entry, *centre, f"m{i}"))
     for label in c.captions:
@@ -100,7 +166,22 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
         x, y = point(line.start)
         u, v = point(line.end)
         tag = f"a{i}"
-        page.shapes.append(Shape(line.kind, x, u, y, line.color, tag, v))
+        page.shapes.append(
+            Shape(
+                line.kind,
+                x,
+                u,
+                y,
+                line.color,
+                tag,
+                v,
+                line.head_length,
+                line.head_halfwidth,
+                line.line_width,
+                line.corner_radius,
+                line.sweep,
+            )
+        )
         if line.reactants:
             refs = line.reactants + line.products
             if min(refs) < 0 or max(refs) >= len(entries) or len(refs) != len(set(refs)):

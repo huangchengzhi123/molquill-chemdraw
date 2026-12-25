@@ -246,7 +246,7 @@ def create_server(root: Path, engine: Backend = "portable", inbox: Path | None =
             pixels: int = 1800,
             tolerance: int = 3,
         ) -> dict:
-            """Rebuild a staged structure or reviewed scheme. Supply normalized regions and independent identities when available. Always review the result."""
+            """Rebuild a staged structure or scheme. For an outlined PDF crop, pass method='vector', detect_regions=true and molecules=[{}] in the recipe. Use method='landmarks' with pinned atom points for assisted pixel analysis. Check every draft, arrow, abbreviation and stereobond."""
             with lock:
                 out = destination(root, slug)
                 result = replicate(

@@ -13,19 +13,28 @@ ELEMENTS = {Chem.GetPeriodicTable().GetElementSymbol(i) for i in range(1, 119)} 
 class Run:
     value: str
     script: int = 0  # -1 subscript / +1 superscript
+    bold: bool = False
+    italic: bool = False
 
 
 def inline_runs(value: str) -> list[Run]:
     """Opt-in typographic runs for arbitrary labels, with no chemistry inference."""
     result = []
     cursor = 0
-    for match in re.finditer(r"([_^])\{([^{}]+)\}", value):
+    for match in re.finditer(r"([_^*~])\{([^{}]+)\}", value):
         literal = value[cursor : match.start()]
         if "{" in literal or "}" in literal:
             raise ValueError("Use non-nested _{...} and ^{...} groups")
         if literal:
             result.append(Run(literal))
-        result.append(Run(match[2], -1 if match[1] == "_" else 1))
+        result.append(
+            Run(
+                match[2],
+                {"_": -1, "^": 1}.get(match[1], 0),
+                bold=match[1] == "*",
+                italic=match[1] == "~",
+            )
+        )
         cursor = match.end()
     rest = value[cursor:]
     if "{" in rest or "}" in rest:

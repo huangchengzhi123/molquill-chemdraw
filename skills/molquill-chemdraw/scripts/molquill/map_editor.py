@@ -213,7 +213,7 @@ layer.onpointerup=e=>{
   }
   if(!row.data.exclude)row.data.exclude=[];row.data.exclude.push(clipped);paint();return;
  }
- if(rows.filter(x=>x.type===r.type).length>=({molecule:16,caption:160,line:64})[r.type]){
+ if(rows.filter(x=>x.type===r.type).length>=({molecule:32,caption:160,line:64})[r.type]){
   $("status").textContent="对象数量达到上限，请拆分图稿。";paint();return;
  }
  rows.push(r);choose(rows.length-1);if(r.type==="caption")$("words").focus();

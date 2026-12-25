@@ -14,7 +14,7 @@ Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. 
 
 ## Get started
 
-**Version 0.2.1** fixes a timeout when a Windows MCP client and the ChemDraw export worker share standard input. The regression suite exercises both direct drawing and paper reconstruction through real stdio sessions with ChemDraw. For an existing 0.2.0 installation, back up the skill and update the skill source files from this version. The dependencies are unchanged.
+**Version 0.3.0 · local preview** adds outlined PDF diagrams, assisted image tracing, explicit repeat expansion and a checked native bracket companion. Review each result against its source. Public downloads and the online tour may still show an earlier release.
 
 Use Python 3.11+ and pip 22.3+ with wheels available for your platform. The first setup downloads dependencies. A normal drawing job runs locally. No API key is required.
 
@@ -91,6 +91,21 @@ These two PDFs illustrate different starting points. The one-page introduction c
 For a new paper, first try `molquill recover --input paper.pdf --out drawings/recovery`. Look for an original attachment. Otherwise open `map.html` in a scan folder to draw boxes, exclude overlaps, place text and arrows, and export a new recipe. For a clean single molecule, pass just the image and an independent isomeric SMILES to `replicate`. The optional [MolVec engine](https://github.com/ncats/molvec) works offline after installation.
 
 Review `recognition.json` and `review.html`. In the example, both molecular graphs survived native CDX export and readback. At a normalized 1,200 px ink extent, stroke F1 with a 3 px tolerance was **0.999** while strict ink IoU was **0.788**. [Measured values](gallery/comparison.json) are for this illustration only. Even a high score can hide a reversed wedge. Conflicting optical results require review. A missing match normally stops editable export. See the [method and limits](skills/molquill-chemdraw/references/paper.md).
+
+### Reconstruct a complex scheme
+
+Look for editable attachments first. Where bonds and letters are vector outlines, select the complete diagram using fractions of the page from the upper left. Replace the example page and coordinates with the crop you checked.
+
+```sh
+molquill replicate --input paper.pdf --vector --page 3 --box 0.10 0.12 0.91 0.43 --dpi 720 --out draft
+molquill check draft
+```
+
+For a raster scan open `landmarks.html` from a scan bundle. Mark the visible atoms and the attachment letters of groups. Export the map and run `replicate --map landmarks.json` on the original source. Review estimated bonds, manual corrections and reference-derived stereo separately.
+
+Use `review.html` to check congested groups, carbonyls, short stereobonds, negative signs and multirow arrows. Supported repeat units appear in full. On Windows with ChemDraw, run `molquill notation draft --out typeset` to create a checked bracketed companion. Use the explicit drawing for data transfer. See the [reconstruction guide](skills/molquill-chemdraw/references/paper.md).
+
+Use `molquill exchange draft --out records` to write and read back an explicit SDF. Avoid direct MOL export of bracketed repeats. Overlapping copies can reverse E/Z. To compare formulas, selected ions or InChIKeys, prepare [an evidence file](skills/molquill-chemdraw/references/paper.md#independent-evidence) and run `molquill crosscheck draft --against evidence.json`. It reports discrepancies and leaves the drawing intact.
 
 ### Restore labels and arrows
 

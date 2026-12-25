@@ -253,9 +253,9 @@ def _candidate(smiles, title):
     return f"<article><strong>{escape(title)}</strong>{img}<code>{escape(smiles)}</code></article>"
 
 
-def unresolved(records, can_trace):
+def unresolved(records, can_trace, failure=None):
     """Distinguish hypotheses from a verified drawing when optical reconstruction stops."""
-    sections = []
+    sections = ["<h2>文件回读未通过</h2><p>" + escape(failure) + "</p>"] if failure else []
     boxes = []
     for i, r in enumerate(records, 1):
         if "issue" not in r:
@@ -307,6 +307,25 @@ footer{border-top:1px solid #c5d8d4;padding:18px 0;margin-top:24px}</style></hea
     ).encode("utf-8")
 
 
+def _trace_notes(records):
+    rows = []
+    for j, rec in enumerate(records or [], 1):
+        notes = list(rec.get("trace", {}).get("notes", []))
+        if rec.get("stereo_completion"):
+            count = len(rec["stereo_completion"]["vertices"])
+            notes.insert(0, f"根据另行给定的结构补了 {count} 个手性中心，请复核新增楔线。")
+        if rec.get("landmark_measurements"):
+            edits = sum("reviewed" in t for t in rec["landmark_measurements"])
+            notes.insert(0, f"据标点估计键，另有 {edits} 处明确的键标注。")
+        if notes:
+            rows.append(f"<li>结构 {j} · " + escape(" ".join(notes)) + "</li>")
+    return (
+        "<details open><summary>图稿核对提示</summary><ul>" + "".join(rows) + "</ul></details>"
+        if rows
+        else ""
+    )
+
+
 def html(metrics, status, records=None):
     title = escape(status)
     return (
@@ -328,6 +347,7 @@ text-align:center;line-height:30px;font-size:12px;box-shadow:0 0 0 1px #ffffffc0
         + title
         + "</p>"
         + _flag_panel(records)
+        + _trace_notes(records)
         + """
 <strong>原图<span>重绘</span></strong>
 <section><img src="original.png" alt="原图"><img id="after" src="redraw.png" alt="重绘"><i id="line"></i></section>

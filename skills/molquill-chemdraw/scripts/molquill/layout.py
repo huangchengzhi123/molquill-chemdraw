@@ -96,6 +96,21 @@ class Shape:
     color: str
     tag: str = ""
     end_y: float | None = None
+    head_length: float | None = None
+    head_halfwidth: float | None = None
+    line_width: float | None = None
+    corner_radius: float | None = None
+    sweep: float | None = None
+
+    def circle(self):
+        if not self.sweep or self.end_y is None:
+            raise ValueError("Missing angle or endpoint for the circular arc")
+        x, y = self.start, self.y
+        u, v = self.end, self.end_y
+        cot = 0.5 / math.tan(math.radians(self.sweep / 2))
+        cx = (x + u) / 2 + (v - y) * cot
+        cy = (y + v) / 2 - (u - x) * cot
+        return cx, cy, math.hypot(u - cx, v - cy)
 
 
 @dataclass
@@ -118,6 +133,8 @@ class Page:
     spacing: float = 18
     margin: float = 0.087
     font_name: str = "Arial"
+    bold_width: float | None = None
+    hash_spacing: float | None = None
 
     def text(self, x, y, runs, size, color, bold=False, left=False, tag=""):
         if runs:

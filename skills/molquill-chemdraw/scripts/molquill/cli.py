@@ -116,6 +116,11 @@ def parser():
             if action == "trace":
                 continue
             cmd.add_argument(
+                "--vector",
+                action="store_true",
+                help="Read outlined chemical paths and labels in a vector PDF. Review required.",
+            )
+            cmd.add_argument(
                 "--transfer-skeleton",
                 action="store_true",
                 help="Allow coordinate transfer to a verified graph on exact element connectivity, flagged for review",
@@ -135,6 +140,24 @@ def parser():
     look.add_argument("--online", action="store_true", help="Send only this query to PubChem")
     check = commands.add_parser("check", help="Re-read a MolQuill output directory")
     check.add_argument("folder", type=Path)
+    crosscheck = commands.add_parser(
+        "crosscheck",
+        help="Check independent formulas, selected ions or InChIKeys against a drawing",
+    )
+    crosscheck.add_argument("folder", type=Path)
+    crosscheck.add_argument("--against", type=Path, required=True)
+    exchange = commands.add_parser(
+        "exchange", help="Write and read back an explicit molecular SDF in a fresh directory"
+    )
+    exchange.add_argument("folder", type=Path)
+    exchange.add_argument("--out", type=Path, required=True)
+    notation = commands.add_parser(
+        "notation",
+        help="Add a verified, bracketed ChemDraw companion for a vector replica with expanded repeats",
+    )
+    notation.add_argument("folder", type=Path)
+    notation.add_argument("--out", type=Path, required=True)
+    notation.add_argument("--pixels", type=int, default=2400)
     audit = commands.add_parser(
         "audit",
         help="Compare molecular identities in a separate edited file against a drawing spec",
@@ -280,6 +303,15 @@ def execute(args):
             )
         if args.command == "trace":
             return trace(args.input, args.out, recipe, page=args.page, box=args.box, dpi=args.dpi)
+        if args.vector:
+            auto = not args.map and recipe.molecules == [Region()]
+            recipe = Blueprint.model_validate(
+                {
+                    **recipe.model_dump(),
+                    "method": "vector",
+                    "detect_regions": auto or recipe.detect_regions,
+                }
+            )
         return replicate(
             args.input,
             args.out,
@@ -308,6 +340,20 @@ def execute(args):
         return lookup(args.name)
     if args.command == "check":
         return check_folder(args.folder)
+    if args.command == "crosscheck":
+        from .crosscheck import References, crosscheck
+
+        if args.against.stat().st_size > 1_000_000:
+            raise ValueError("Evidence file is too large")
+        return crosscheck(args.folder, References.model_validate_json(args.against.read_bytes()))
+    if args.command == "exchange":
+        from .exchange import exchange
+
+        return exchange(args.folder, args.out)
+    if args.command == "notation":
+        from .notation import companion
+
+        return companion(args.folder, args.out, args.pixels)
     if args.command == "audit":
         from .readers import compare_file
 

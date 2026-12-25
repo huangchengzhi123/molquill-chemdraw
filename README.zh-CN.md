@@ -14,7 +14,7 @@
 
 ## 第一次使用
 
-**0.2.1 更新**　修复 Windows 上通过 MCP 调用 ChemDraw 时可能出现的输入流等待超时。新增了通过实际 MCP 连接调用桌面绘图、文献重绘和原生回读的测试。已安装 0.2.0 时，请先备份技能目录，再用新版更新技能源文件。依赖版本保持不变。
+**0.3.0 · 本地测试版**　新增轮廓型 PDF 的整图识别、位图标点、重复单元展开与括号版检查。通过读回检查的文件仍需与原图逐项核对。此包可本地安装，线上介绍页及公开下载可能仍为早期版本。
 
 需要 Python 3.11 或更新版本、pip 22.3 或更新版本，以及适用于当前平台的预编译依赖包。初次安装会下载依赖。正常绘图在本地完成，无需 API 密钥。
 
@@ -104,6 +104,21 @@ molquill check drawings/trace
 4. 先看 `replica/recognition.json`，再打开 `replica/review.html`。若多个识别结果不一致且缺少参照，或全部与参照不符，程序会保留证据并暂停出图。只有部分候选与给定结构一致时会生成待复核图稿。请核对每根楔形键、双键几何、缩写、电荷和上下标。
 
 **怎样理解相似度？** 在这份原创样张上，两个分子都通过了 ChemDraw 原生 CDX 回读。将墨迹长边统一为 1,200 像素后，允许 3 像素偏差的笔画 F1 为 **0.999**，严格墨迹交并比为 **0.788**。[实测记录](gallery/comparison.json)只适用于这张样图。图形再相似也可能画错一个手性中心，不能把分数当成化学准确率。详见[复刻工作流和参数说明](skills/molquill-chemdraw/references/paper.md)。
+
+### 复杂路线与扫描图
+
+先查看文献是否已经附带可编辑源文件。对于文字和化学键都已转成路径的 PDF，框住整幅图。把示例的页码与裁剪框换成实际值，坐标依次是左、上、右、下占整页的比例。
+
+```sh
+molquill replicate --input paper.pdf --vector --page 3 --box 0.10 0.12 0.91 0.43 --dpi 720 --out draft
+molquill check draft
+```
+
+扫描图可以打开 `scan` 生成的 `landmarks.html`，依次标出可见原子和缩写的接键位置，导出地图后调用 `replicate --map landmarks.json`。程序根据像素推断键型。标点、人工改键和外部补充的构型都要单独说明。
+
+请在 `review.html` 中检查羰基、手性、负号与跨行箭头。若识别到支持的重复单元，主图会显示完整结构。安装 ChemDraw 的 Windows 电脑还可运行 `molquill notation draft --out typeset` 生成括号版。跨软件处理优先用展开版。详见[文献工作流](skills/molquill-chemdraw/references/paper.md)。
+
+用 `molquill exchange draft --out records` 导出展开结构并重新读取 SDF 核对构型。请勿从括号版转出 MOL，重复单元的坐标重叠可能反转双键构型。可按[证据格式](skills/molquill-chemdraw/references/paper.md#independent-evidence)记录文献分子式、质谱离子或 InChIKey，再用 `molquill crosscheck draft --against evidence.json` 逐项对照。程序会标出冲突，不改动图形。
 
 ### 多行反应式的箭头与文字
 

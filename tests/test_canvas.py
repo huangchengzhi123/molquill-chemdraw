@@ -19,13 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize("label", list(PATTERNS))
 def test_expandable_fragments(label):
-    item = Item(smiles="Fc2ccc(" + PATTERNS[label] + ")cc2", abbreviate=[label])
+    # Diazo groups attach to an aliphatic carbon via a double bond.
+    pattern = PATTERNS[label]
+    smile = f"FC({pattern})C" if pattern.startswith("=") else f"Fc2ccc({pattern})cc2"
+    item = Item(smiles=smile, abbreviate=[label])
     entries, _, data, result = plan(Figure(molecules=[item]))
     assert result["checks"]["cdxml"]["isomeric_smiles_match"]
     assert canonical(decode(data)[0]) == entries[0].expected
     root = ET.fromstring(data)
     group = root.find("./page/fragment/n[@NodeType='Fragment']")
-    assert group.find("t/s").text == label
+    shown = "".join(group.find("t").itertext())
+    assert shown in ({"t-BuNH", "NHt-Bu"} if label == "NHt-Bu" else {label})
     assert group.find("fragment/n[@NodeType='ExternalConnectionPoint']") is not None
     assert group.findall("fragment/b")
 

@@ -36,6 +36,15 @@ class Item(Spec):
     highlight: Input | None = Field(None, description="Colour matches of this SMILES substructure")
     rotate: float = Field(0, ge=-360, le=360)
     keep_2d: bool = Field(False, description="Reuse input 2D orientation from a molblock")
+    keep_hydrogens: bool = Field(False, description="Retain explicit [H] atoms in a SMILES drawing")
+    abbreviation_sites: dict[OneLine, list[Annotated[int, Field(ge=0, le=239)]]] = Field(
+        default_factory=dict, max_length=16
+    )
+    left_abbreviations: list[Annotated[int, Field(ge=0, le=239)]] = Field(
+        default_factory=list,
+        max_length=120,
+        description="Group anchors with the attachment at the right of the printed abbreviation, such as AcO or PMBO",
+    )
     abbreviate: list[OneLine] = Field(
         default_factory=list,
         max_length=16,
@@ -51,6 +60,12 @@ class Item(Spec):
             raise ValueError("cyclic only applies to a peptide sequence")
         if self.keep_2d and not self.molblock:
             raise ValueError("keep_2d requires a 2D molblock")
+        if self.keep_hydrogens and not self.smiles:
+            raise ValueError("keep_hydrogens requires SMILES")
+        if set(self.abbreviation_sites) - set(self.abbreviate):
+            raise ValueError("Specify abbreviate before choosing abbreviation sites")
+        if self.left_abbreviations and not self.abbreviate:
+            raise ValueError("A left-facing label needs an abbreviation")
         if self.formula and (self.highlight or self.rotate or self.abbreviate):
             raise ValueError("A text formula has no graph to highlight or rotate")
         return self
@@ -63,12 +78,39 @@ AtomPair = Annotated[list[Annotated[int, Field(ge=0, le=239)]], Field(min_length
 HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 
 
+class AtomInk(Spec):
+    atom: int = Field(ge=0, le=239)
+    color: HexColor
+
+
+class BondInk(Spec):
+    atoms: AtomPair
+    color: HexColor | None = None
+    bold: bool = False
+    wavy: bool = Field(
+        False,
+        description="Mark a single bond at an unassigned potential tetrahedral centre without specifying R or S.",
+    )
+    allene_projection: Literal["wedge", "hash"] | None = Field(
+        default=None,
+        description="Visual only, from an allene terminal carbon to a substituent. Does not assert absolute axial chirality.",
+    )
+    double_position: Literal["left", "right", "center"] | None = None
+
+
 class Pose(Spec):
     """One x,y pair per RDKit atom in input order, in points from the upper left."""
 
     points: list[Point] = Field(min_length=1, max_length=240)
     wedge_bonds: list[AtomPair] = Field(default_factory=list, max_length=160)
     aromatic_doubles: list[AtomPair] = Field(default_factory=list, max_length=200)
+    atom_ink: list[AtomInk] = Field(default_factory=list, max_length=240)
+    bond_ink: list[BondInk] = Field(default_factory=list, max_length=320)
+    allene_dots: list[Annotated[int, Field(ge=0, le=239)]] = Field(
+        default_factory=list,
+        max_length=24,
+        description="Optional printed centre dots on C=C=C. Graphical indicators only.",
+    )
 
 
 class Caption(Spec):
@@ -95,15 +137,38 @@ class Caption(Spec):
 class Vector(Spec):
     start: Point
     end: Point
-    kind: Literal["rule", "forward", "equilibrium", "resonance"] = "forward"
+    kind: Literal["rule", "frame", "arc", "correlation", "forward", "equilibrium", "resonance"] = (
+        "forward"
+    )
+    sweep: float | None = Field(
+        default=None,
+        ge=-300,
+        le=300,
+        description="Signed degrees. A positive sweep from left to right bows down.",
+    )
+    corner_radius: float | None = Field(default=None, ge=0.0, le=200)
     color: HexColor = "#000000"
+    head_length: float | None = Field(default=None, ge=0.25, le=50)
+    head_halfwidth: float | None = Field(default=None, ge=0.1, le=25)
+    line_width: float | None = Field(default=None, ge=0.05, le=9)
     reactants: list[int] = Field(default_factory=list, max_length=48)
     products: list[int] = Field(default_factory=list, max_length=48)
 
     @model_validator(mode="after")
     def references(self) -> Self:
-        if bool(self.reactants) != bool(self.products) or (self.kind == "rule" and self.reactants):
+        if self.kind in ("arc", "correlation"):
+            if self.sweep is None or abs(self.sweep) < 8:
+                raise ValueError("Supply a signed angle of at least 8 degrees for an arc.")
+        elif self.sweep is not None:
+            raise ValueError("Only an arc or correlation can have a sweep.")
+        if bool(self.reactants) != bool(self.products) or (
+            self.kind in ("rule", "frame", "arc", "correlation") and self.reactants
+        ):
             raise ValueError("Specify both molecular sides of a reaction arrow, or neither")
+        if self.kind == "frame" and any(a >= b for a, b in zip(self.start, self.end, strict=True)):
+            raise ValueError("Supply the upper left and lower right corners of a frame")
+        if self.kind != "frame" and self.corner_radius is not None:
+            raise ValueError("corner_radius requires a frame")
         if self.start == self.end:
             raise ValueError("A line must have nonzero length")
         return self
@@ -116,6 +181,8 @@ class Canvas(Spec):
     height: float = Field(gt=0, le=2400)
     bond: float = Field(default=14.4, ge=3, le=120)
     stroke: float = Field(default=0.6, ge=0.06, le=9)
+    bold_width: float | None = Field(default=None, ge=0.08, le=20)
+    hash_spacing: float | None = Field(default=None, ge=0.08, le=25)
     font: float = Field(default=9.6, ge=1, le=120)
     spacing: float = Field(default=18, ge=5, le=36)
     margin: float = Field(default=0.087, ge=0.01, le=0.3)

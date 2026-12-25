@@ -248,6 +248,7 @@ def regions(image):
 
 
 def scan(src, out, page=1, box=FULL, dpi=240):
+    from .landmark_editor import editor as landmark_editor
     from .map_editor import editor
 
     fresh(out)
@@ -263,6 +264,7 @@ def scan(src, out, page=1, box=FULL, dpi=240):
             "grid.png": png(guide(c.image)),
             "evidence.json": json_bytes(c.info),
             "map.html": editor(c.info),
+            "landmarks.html": landmark_editor(c.info),
         },
     )
     return {
@@ -272,5 +274,5 @@ def scan(src, out, page=1, box=FULL, dpi=240):
         "size": list(c.image.size),
         "regions": len(c.info["ink_regions"]),
         "pdf_segments": len(c.info.get("pdf", {}).get("segments", [])),
-        "files": ["grid.png", "reference.png", "evidence.json", "map.html"],
+        "files": ["grid.png", "reference.png", "evidence.json", "map.html", "landmarks.html"],
     }

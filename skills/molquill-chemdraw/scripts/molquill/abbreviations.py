@@ -33,6 +33,49 @@ PATTERNS = {
     "SO2Me": "S(=O)(=O)C",
     "iPr": "C(C)C",
     "tBu": "C(C)(C)C",
+    "OTBS": "O[Si](C)(C)C(C)(C)C",
+    "TBS": "[Si](C)(C)C(C)(C)C",
+    "OTBDMS": "O[Si](C)(C)C(C)(C)C",
+    "OTBDPS": "O[Si](C(C)(C)C)(c1ccccc1)c1ccccc1",
+    "TBDPS": "[Si](C(C)(C)C)(c1ccccc1)c1ccccc1",
+    "SeMe": "[Se]C",
+    "C(OEt)3": "C(OCC)(OCC)OCC",
+    "OTMS": "O[Si](C)(C)C",
+    "TMS": "[Si](C)(C)C",
+    "OTES": "O[Si](CC)(CC)CC",
+    "OTIPS": "O[Si](C(C)C)(C(C)C)C(C)C",
+    "OPMB": "OCc1ccc(OC)cc1",
+    "OMOM": "OCOC",
+    "MOM": "COC",
+    "Ts": "S(=O)(=O)c1ccc(C)cc1",
+    "Ns": "S(=O)(=O)c1ccccc1[N+](=O)[O-]",
+    "OTs": "OS(=O)(=O)c1ccc(C)cc1",
+    "OMs": "OS(C)(=O)=O",
+    "OTf": "OS(=O)(=O)C(F)(F)F",
+    "Bpin": "B1OC(C)(C)C(C)(C)O1",
+    "Cy": "C1CCCCC1",
+    "PCy2": "P(C1CCCCC1)C1CCCCC1",
+    "NHt-Bu": "NC(C)(C)C",
+    "N3": "N=[N+]=[N-]",
+    "N2": "=[N+]=[N-]",
+}
+
+
+LEFT_FORMS = {
+    "OMe": "MeO",
+    "OEt": "EtO",
+    "OBn": "BnO",
+    "COOMe": "MeOOC",
+    "CO2Me": "MeO2C",
+    "PCy2": "Cy2P",
+    "NHt-Bu": "t-BuNH",
+    "NHBoc": "BocHN",
+    "OTBS": "TBSO",
+    "OTMS": "TMSO",
+    "OAc": "AcO",
+    "OPMB": "PMBO",
+    "OMOM": "MOMO",
+    "OTBDPS": "TBDPSO",
 }
 
 
@@ -42,9 +85,13 @@ class Group:
     anchor: int
     neighbour: int
     members: tuple[int, ...]
+    left: bool = False
 
 
-def groups(mol, requests):
+def groups(mol, requests, sites=None, left=()):
+    sites = sites or {}
+    if set(sites) - set(requests):
+        raise ValueError("Specify abbreviate before choosing abbreviation sites")
     if not requests:
         return []
     missing = set(requests) - PATTERNS.keys()
@@ -56,20 +103,30 @@ def groups(mol, requests):
     found = []
     count = mol.GetNumAtoms()
     for b in mol.GetBonds():
-        if b.IsInRing() or b.GetBondType() != Chem.BondType.SINGLE:
+        if b.IsInRing() or (
+            b.GetBondType() != Chem.BondType.SINGLE
+            and not ("N2" in requests and b.GetBondType() == Chem.BondType.DOUBLE)
+        ):
             continue
         mapping = []
         broken = Chem.FragmentOnBonds(mol, [b.GetIdx()], dummyLabels=[(0, 0)])
         parts = Chem.GetMolFrags(broken, asMols=True, fragsMolAtomMapping=mapping)
         for frag, orig in zip(parts, mapping, strict=True):
-            if not any(index >= count for index in orig) or len(orig) > 12:
+            if not any(index >= count for index in orig) or len(orig) > 20:
                 continue
             label = targets.get(Chem.MolToSmiles(frag))
             if label:
                 a, bx = b.GetBeginAtomIdx(), b.GetEndAtomIdx()
                 if bx in orig:
                     a, bx = bx, a
-                found.append(Group(label, a, bx, tuple(i for i in orig if i < count)))
+                if label in sites and a not in sites[label]:
+                    continue
+                found.append(Group(label, a, bx, tuple(i for i in orig if i < count), a in left))
+    if sorted(left) != sorted(g.anchor for g in found if g.left and g.label in LEFT_FORMS):
+        raise ValueError("Expected distinct abbreviation anchors with supported left-facing forms")
+    for label, anchors in sites.items():
+        if sorted(anchors) != sorted(g.anchor for g in found if g.label == label):
+            raise ValueError("Every abbreviation site must be an exact pendant match")
     if absent := set(requests) - {g.label for g in found}:
         raise ValueError("No exact pendant group for " + ", ".join(sorted(absent)))
     used = set()
@@ -80,6 +137,12 @@ def groups(mol, requests):
     if len(used) >= count or any(g.neighbour in used for g in found):
         raise ValueError("Keep a visible parent structure when using abbreviations")
     return found
+
+
+def printed_group(group, x, neighbor_x):
+    if group.left:
+        return LEFT_FORMS[group.label]
+    return "t-BuNH" if group.label == "NHt-Bu" and x < neighbor_x else group.label
 
 
 def collapse(f, groups, uid, theme):
@@ -116,11 +179,27 @@ def collapse(f, groups, uid, theme):
                 links += 1
         if links != 1:
             raise ValueError("Abbreviation needs exactly one connection")
-        ET.SubElement(inside, "b", id=uid(), B=first.get("id"), E=ext.get("id"))
+        link = ET.SubElement(inside, "b", id=uid(), B=first.get("id"), E=ext.get("id"))
+        if PATTERNS[group.label].startswith("="):
+            link.set("Order", "2")
         t = ET.SubElement(outer, "t", p=first.get("p"), Justification="Auto")
-        ET.SubElement(
-            t, "s", font="3", face="96", size=f"{theme.font:.2f}", color=first.get("color")
-        ).text = group.label
+        label = printed_group(
+            group,
+            float(first.get("p").split()[0]),
+            float(atoms[group.neighbour].get("p").split()[0]),
+        )
+        if label != group.label:
+            outer.set("LabelDisplay", "Right")
+        if group.label == "NHt-Bu":
+            pre, post = label.split("t")
+            runs = ((pre, "96"), ("t", "98"), (post, "96"))
+        else:
+            runs = ((label, "96"),)
+        for part, face in runs:
+            if part:
+                ET.SubElement(
+                    t, "s", font="3", face=face, size=f"{theme.font:.2f}", color=first.get("color")
+                ).text = part
     for bond in f.findall("b"):
         f.remove(bond)
         f.append(bond)

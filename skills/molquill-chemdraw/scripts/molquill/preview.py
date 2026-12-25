@@ -66,6 +66,11 @@ def _molecule(target, graph, theme, spacing=18, margin=0.087):
         kind, _, num = cls.split(" ")[0].partition("-")
         if kind == "bond":
             color = theme.highlight if bond_ids[int(num)] in e.marked_bonds else theme.ink
+            style = e.bond_ink.get(bond_ids[int(num)])
+            if style and style.color:
+                color = style.color
+        elif kind == "atom" and atom_ids[int(num)] in e.atom_ink:
+            color = e.atom_ink[atom_ids[int(num)]]
         elif kind == "atom" and atom_ids[int(num)] in e.marks:
             color = theme.highlight
         elif not cls:
@@ -93,12 +98,12 @@ def _line(root, x1, x2, y, w, col):
 
 
 def _arrow(root, s, theme):
-    lw = theme.width * 1.1
-    length = lw * 8.3
+    lw = s.line_width or theme.width * 1.1
+    length = s.head_length or lw * 8.3
 
     def head(x, y, sign, half=False):
         start = x + sign * length
-        end = y + sign * length * 0.27
+        end = y + sign * (s.head_halfwidth or length * 0.27)
         d = f"M{x:.3f} {y:.3f} L{start:.3f} {end:.3f} L{x + sign * length * 0.76:.3f} {y:.3f}"
         if not half:
             d += f" L{start:.3f} {2 * y - end:.3f}"
@@ -131,13 +136,57 @@ def portable(page: Page) -> bytes:
         _molecule(root, graph, page.theme, page.spacing, page.margin)
     for shape in page.shapes:
         target = root
+        if shape.kind in ("arc", "correlation"):
+            cx, cy, r = shape.circle()
+            x, y, u, v = shape.start, shape.y, shape.end, shape.end_y
+            large, sweep = int(abs(shape.sweep) > 180), int(shape.sweep < 0)
+            lw = shape.line_width or page.theme.width * 1.15
+            ET.SubElement(
+                root,
+                "path",
+                d=f"M{x} {y} A{r} {r} 0 {large} {sweep} {u} {v}",
+                stroke=shape.color,
+                fill="none",
+                **{"stroke-width": str(lw)},
+            )
+            if shape.kind == "correlation":
+                for a, b, k in ((x, y, -1), (u, v, 1)):
+                    length = shape.head_length or lw * 8.5
+                    w = shape.head_halfwidth or lw * 2.25
+                    sign = k * (1 if shape.sweep > 0 else -1)
+                    dx, dy = sign * (b - cy) / r, sign * (cx - a) / r
+                    px, py = a - length * dx, b - length * dy
+                    d = f"M{a} {b} L{px - w * dy} {py + w * dx} L{a - 0.78 * length * dx} {b - 0.78 * length * dy} L{px + w * dy} {py - w * dx}Z"
+                    ET.SubElement(root, "path", d=d, fill=shape.color)
+            continue
+        if shape.kind == "frame":
+            ET.SubElement(
+                root,
+                "rect",
+                x=str(shape.start),
+                y=str(shape.y),
+                width=str(shape.end - shape.start),
+                height=str(shape.end_y - shape.y),
+                rx=str(shape.corner_radius or 0),
+                stroke=shape.color,
+                fill="none",
+                **{"stroke-width": str(shape.line_width or page.theme.width)},
+            )
+            continue
         if shape.end_y is not None and (shape.end_y != shape.y or shape.end < shape.start):
             dx, dy = shape.end - shape.start, shape.end_y - shape.y
             angle = math.degrees(math.atan2(dy, dx))
             target = ET.SubElement(root, "g", transform=f"rotate({angle} {shape.start} {shape.y})")
             shape = replace(shape, end=shape.start + math.hypot(dx, dy), end_y=None)
         if shape.kind == "rule":
-            _line(target, shape.start, shape.end, shape.y, page.theme.width * 0.68, shape.color)
+            _line(
+                target,
+                shape.start,
+                shape.end,
+                shape.y,
+                shape.line_width or page.theme.width * 0.68,
+                shape.color,
+            )
         else:
             _arrow(target, shape, page.theme)
     for text in page.labels:
@@ -161,6 +210,8 @@ def portable(page: Page) -> bytes:
                 tx,
                 "tspan",
                 dy=f"{shift - baseline:.3f}",
+                **({"font-style": "italic"} if run.italic else {}),
+                **({"font-weight": "bold"} if run.bold else {}),
                 **{"font-size": f"{text.size * (0.74 if run.script else 1):.3f}"},
             ).text = run.value
             baseline = shift

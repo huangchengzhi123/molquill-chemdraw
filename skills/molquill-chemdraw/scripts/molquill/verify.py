@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 
 from rdkit import Chem, rdBase
 
+from .abbreviations import printed_group
 from .chemistry import Entry, canonical
 from .layout import Page
 
@@ -75,6 +76,8 @@ def _captions(root):
 def _arrows(root):
     arrows = []
     for arrow in root.findall("./page/arrow"):
+        if abs(float(arrow.get("AngularSize", "0"))) > 0.01:
+            continue
         head = arrow.get("ArrowheadHead", "None")
         tail = arrow.get("ArrowheadTail", "None")
         if head == "None" and tail == "None":
@@ -110,6 +113,13 @@ def _numbers(node, attribute):
         raise Mismatch(f"Invalid {attribute} coordinates") from exc
 
 
+def _label(entry, group):
+    conf = entry.mol.GetConformer()
+    return printed_group(
+        group, conf.GetAtomPosition(group.anchor).x, conf.GetAtomPosition(group.neighbour).x
+    )
+
+
 def _check_placement(root, page, stage):
     """A matching molecular graph alone cannot verify the placement of visible nodes."""
     fragments = root.findall("./page/fragment")
@@ -128,7 +138,7 @@ def _check_placement(root, page, stage):
             )
             positions.append((_numbers(node, "p"), label))
         expected = [(a.GetIdx(), "") for a in entry.mol.GetAtoms() if a.GetIdx() not in grouped]
-        expected.extend((g.anchor, g.label) for g in entry.groups)
+        expected.extend((g.anchor, _label(entry, g)) for g in entry.groups)
         conf = entry.mol.GetConformer()
         for i, label in expected:
             atom = conf.GetAtomPosition(i)
@@ -146,9 +156,84 @@ def _check_placement(root, page, stage):
     return total
 
 
+def _display_marks(root, page, stage):
+    """Verify visible indications that a canonical SMILES cannot retain."""
+    counts = Counter()
+    graphics = root.findall("./page/graphic")
+    circles = [
+        e for e in graphics if e.get("GraphicType") == "Oval" and "Filled" in e.get("OvalType", "")
+    ]
+    for frag, graph in zip(root.findall("./page/fragment"), page.graphs, strict=True):
+        item = graph.entry
+
+        def at(index, graph=graph, item=item):
+            pt = item.mol.GetConformer().GetAtomPosition(index)
+            factor = page.theme.bond / 1.5
+            return graph.x + pt.x * factor, graph.y - pt.y * factor
+
+        nodes = {n.get("id"): _numbers(n, "p") for n in frag.findall("n")}
+        for mark in item.bond_ink.values():
+            if not (mark.allene_projection or mark.wavy):
+                continue
+            i, j = mark.atoms
+            for b in frag.findall("b"):
+                p, q = nodes.get(b.get("B"), ()), nodes.get(b.get("E"), ())
+                direction = None
+                if _near(at(i), p) and _near(at(j), q):
+                    direction = "Begin"
+                if _near(at(j), p) and _near(at(i), q):
+                    direction = "End"
+                if not direction:
+                    continue
+                expected = (
+                    "Wavy"
+                    if mark.wavy
+                    else ("Wedge" if mark.allene_projection == "wedge" else "WedgedHash")
+                    + direction
+                )
+                if b.get("Display") == expected:
+                    counts["wavy_bonds" if mark.wavy else "allene_projection_bonds"] += 1
+                    break
+            else:
+                raise Mismatch(f"{stage} changed an allene projection or wavy bond")
+        for i in item.allene_dots:
+            if sum(_near(at(i), _numbers(e, "Center3D")[:2]) for e in circles) != 2:
+                raise Mismatch(f"{stage} lost or moved the allene centre mark")
+            counts["allene_center_dots"] += 1
+    frames = [s for s in page.shapes if s.kind == "frame"]
+    for frame in frames:
+        corners = (frame.start, frame.y, frame.end, frame.end_y)
+        if not any(
+            e.get("GraphicType") == "Rectangle" and _near(corners, _numbers(e, "BoundingBox"))
+            for e in graphics
+        ):
+            raise Mismatch(f"{stage} changed a frame")
+        counts["frames"] += 1
+    arcs = [a for a in root.findall("./page/arrow") if abs(float(a.get("AngularSize", "0"))) > 0.01]
+    for s in (s for s in page.shapes if s.kind in ("arc", "correlation")):
+        cx, cy, _ = s.circle()
+        head = "Full" if s.kind == "correlation" else "None"
+        for a in arcs:
+            if (
+                a.get("ArrowheadHead", "None") == a.get("ArrowheadTail", "None") == head
+                and abs(float(a.get("AngularSize", "0")) - s.sweep) < 0.15
+                and _near((s.start, s.y), _numbers(a, "Tail3D")[:2])
+                and _near((s.end, s.end_y), _numbers(a, "Head3D")[:2])
+                and _near((cx, cy), _numbers(a, "Center3D")[:2])
+            ):
+                arcs.remove(a)
+                counts[s.kind + "s"] += 1
+                break
+        else:
+            raise Mismatch(f"{stage} changed a curved annotation")
+    if arcs:
+        raise Mismatch(f"{stage} added unexpected curved annotations")
+    return dict(counts)
+
+
 def _check_links(root, page, stage, allow_inferred):
     # Some ChemDraw versions link a step to a legacy graphic superseded by its arrow.
-    shapes = {s.tag: s for s in page.shapes if s.kind != "rule"}
+    shapes = {s.tag: s for s in page.shapes if s.kind not in ("rule", "frame")}
     arrows = {a.get("id"): a for a in root.findall("./page/arrow")}
     aliases = {
         g.get("id"): g.get("SupersededBy")
@@ -214,6 +299,8 @@ def inspect_xml(
     compare_layout=True,
 ):
     root = load_xml(data)
+    if root.findall(".//embeddedobject"):
+        raise Mismatch(f"{stage} unexpectedly contains an embedded object")
     if any(el.get("EnhancedStereoType", "").lower() in {"and", "or"} for el in root.iter()):
         raise Mismatch(f"{stage} contains relative stereo groups")
     expect = [e.expected for e in entries if e.mol is not None]
@@ -239,7 +326,7 @@ def inspect_xml(
     expected_arrows = [
         (*arrow_styles[s.kind], s.start, s.y, s.end, s.y if s.end_y is None else s.end_y)
         for s in page.shapes
-        if s.kind != "rule"
+        if s.kind not in ("rule", "frame", "arc", "correlation")
     ]
     actual = list(_arrows(root).elements())
     for want in expected_arrows:
@@ -262,7 +349,7 @@ def inspect_xml(
         for n in root.findall("./page/fragment/n")
         if n.find("fragment") is not None and n.find("t") is not None
     )
-    if group_labels != Counter(g.label for e in entries for g in e.groups):
+    if group_labels != Counter(_label(e, g) for e in entries for g in e.groups):
         raise Mismatch(f"{stage} changed abbreviation labels")
     indexes = {g.tag: i for i, g in enumerate(page.graphs)}
     expected_roles = Counter(
@@ -307,6 +394,7 @@ def inspect_xml(
     return {
         "structures": len(mols),
         "visible_positions_checked": visible,
+        "display_marks": _display_marks(root, page, stage) if visible is not None else {},
         "captions": sum(target.values()),
         "reaction_arrows": sum(_arrows(root).values()),
         "reaction_steps": sum(_roles(root).values()),
@@ -317,7 +405,14 @@ def inspect_xml(
     }
 
 
-def inspect_native(folder: Path, entries: list[Entry], page: Page, original: bytes):
+def inspect_native(
+    folder: Path,
+    entries: list[Entry],
+    page: Page,
+    original: bytes,
+    *,
+    expanded_mol: str | None = None,
+):
     expect = [e.expected for e in entries if e.mol is not None]
     fresh = (folder / "reopened.cdxml").read_bytes()
     report = inspect_xml(fresh, entries, page, "Reopened CDX", original)
@@ -334,6 +429,23 @@ def inspect_native(folder: Path, entries: list[Entry], page: Page, original: byt
             )
         if mol is None:
             raise Mismatch("Reopened MOL is not readable")
-        _compare([mol], expect, "Reopened MOL")
+        # For explicit MultipleGroup objects ChemDraw writes the expanded
+        # graph in MOL with a MUL record. RDKit reads only the depicted unit
+        # from CDX. Require both representations to match their exact targets.
+        if expanded_mol is not None:
+            if not load_xml(original).findall(
+                "./page/bracketedgroup[@BracketUsage='MultipleGroup']"
+            ):
+                raise Mismatch("Expanded MOL target requires a bracketed multiple group")
+            try:
+                _compare([mol], [expanded_mol], "Reopened expanded MOL")
+            except Mismatch as exc:
+                raise Mismatch(
+                    f"{exc} Check repeat expansion and E/Z in the MOL export. "
+                    "Use exchange on the explicit drawing for SDF."
+                ) from exc
+            report["expanded_mol_check"] = True
+        else:
+            _compare([mol], expect, "Reopened MOL")
         report["mol_graph_check"] = True
     return report

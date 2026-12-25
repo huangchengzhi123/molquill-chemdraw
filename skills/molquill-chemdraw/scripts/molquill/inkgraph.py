@@ -1,0 +1,741 @@
+"""Recover draft graphs from measured strokes. Any uncertainty remains visible for review."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+import numpy as np
+from rdkit import Chem, rdBase
+from rdkit.Chem import rdDepictor
+
+from .abbreviations import LEFT_FORMS, PATTERNS
+from .chemistry import allene_center, allene_terminal, canonical, check_scope
+from .glyphs import glyphs, words
+from .ink import (
+    classify,
+    cumulenes,
+    hatch,
+    join_gaps,
+    merge_orders,
+    norm,
+    outline,
+    perp,
+    triples,
+    unit,
+)
+from .schema import Item
+
+# Key = visible spelling in page reading order. Value = structural spelling, anchor character.
+REVERSED = {
+    "HO": ("O", -1),
+    "NH": ("N", 0),
+    "HN": ("N", -1),
+    "H2N": ("N", -1),
+    "NH2": ("N", 0),
+    "OH": ("O", 0),
+    "SH": ("S", 0),
+    "HS": ("S", -1),
+    "MeO": ("OMe", -1),
+    "EtO": ("OEt", -1),
+    "BnO": ("OBn", -1),
+    "MeOOC": ("COOMe", -1),
+    "MeO2C": ("CO2Me", -1),
+    "Cy2P": ("PCy2", -1),
+    "t-BuNH": ("NHt-Bu", -2),
+    "tBuNH": ("NHt-Bu", -2),
+    "NHtBu": ("NHt-Bu", 0),
+    "BocHN": ("NHBoc", -1),
+    "TBSO": ("OTBS", -1),
+    "TMSO": ("OTMS", -1),
+    "AcO": ("OAc", -1),
+    "PMBO": ("OPMB", -1),
+    "MOMO": ("OMOM", -1),
+    "TBDPSO": ("OTBDPS", -1),
+}
+ATOMS = {"H", "B", "C", "N", "O", "F", "Si", "P", "S", "Cl", "Br", "I", "Se", "As"}
+
+
+@dataclass
+class Node:
+    xy: np.ndarray
+    label: str = "C"
+    color: str = "#000000"
+    glyph: int | None = None
+    spelling: str = ""
+    edges: list = field(default_factory=list)
+
+
+@dataclass
+class Sketch:
+    nodes: list
+    links: list
+    notes: list
+    labels: list
+    ignored: list
+    width: float
+    released: list = field(default_factory=list)
+    label_bounds: dict = field(default_factory=dict)
+
+    def summary(self):
+        return {
+            "notes": list(self.notes),
+            "read_labels": self.labels,
+            "unclassified_paths": self.ignored,
+            "returned_to_text": self.released,
+            "vertices": [
+                {"xy": n.xy.round(5).tolist(), "label": n.label, "degree": len(n.edges)}
+                for n in self.nodes
+            ],
+            "bonds": [
+                {"from": a, "to": b, "kind": e.kind, "double": e.double, "paths": list(e.ids)}
+                for a, b, e in self.links
+            ],
+        }
+
+
+def _occluded(lines, notes):
+    """Keep two almost coincident ring edges distinct across a clipped, lighter bond."""
+    joints = {}
+    for s in lines:
+        if s.double != "center" or s.color == "#000000":
+            continue
+        blockers = [
+            e
+            for e in lines
+            if e.kind == "bold"
+            and e.color != s.color
+            and abs(e.u @ s.u) > 0.96
+            and norm(s.mid - e.mid) < 0.20
+        ]
+        if len(blockers) != 1:
+            continue
+        picks = []
+        for side, pt in enumerate((s.a, s.b)):
+            opts = []
+            for other in lines:
+                if other.kind != "plain" or other.double or abs(other.u @ s.u) > 0.93:
+                    continue
+                for j, q in enumerate((other.a, other.b)):
+                    if norm(pt - q) > 0.45:
+                        continue
+                    v = other.u * (1 if j else -1)
+                    u = s.u * (1 if side else -1)
+                    dt, ds = np.linalg.solve(np.stack([u, -v], axis=1), q - pt)
+                    if 0.02 < dt < 0.36 and 0.02 < ds < 0.34:
+                        opts.append((other.ids, j, pt + u * dt))
+            if len(opts) == 1:
+                picks.append(opts[0])
+        if len(picks) != 2 or picks[0][0] == picks[1][0]:
+            continue
+        for k, (ids, j, xy) in enumerate(picks):
+            n = Node(xy)
+            joints[s.ids, k] = n
+            joints[ids, j] = n
+        notes.append(f"Review clipped junctions beside path {s.ids[0]}.")
+    return joints
+
+
+def _paired_stems(raw, width):
+    """A short carbonyl stroke can resemble the letter I. Check its companion."""
+    paired = set()
+    thin = [
+        e
+        for e in raw.values()
+        if e
+        and 0.29 < e.length < 1.29
+        and 0.55 * width < min(e.w0, e.w1)
+        and max(e.w0, e.w1) < 1.28 * width
+    ]
+    if len(thin) > 700:
+        raise ValueError("Too many thin strokes in this region")
+    for e in thin:
+        if e.length > 0.74:
+            continue
+        for other in thin:
+            if other.length < e.length or abs(e.u @ other.u) < 0.997:
+                continue
+            delta = other.mid - e.mid
+            if 0.115 < abs(delta @ perp(e.u)) < 0.26 and abs(delta @ e.u) < 0.145:
+                paired.update(e.ids)
+                break
+    return paired
+
+
+def _chemical_words(gs, part, fs):
+    """Read explicit parentheses in condensed, triply substituted carbon groups."""
+    tokens = words(gs, fs, gap=0.20)
+    skip = set()
+    for i, w in enumerate(tokens):
+        if i in skip:
+            continue
+        s = "".join(g.char for g in w)
+        if s == "C":
+            followers = sorted(
+                [
+                    (j, t)
+                    for j, t in enumerate(tokens)
+                    if j != i
+                    and 0 < t[0].pos[0] - w[0].pos[0] < 3.6 * fs
+                    and abs(t[0].pos[1] - w[0].pos[1]) < 0.43 * fs
+                ],
+                key=lambda z: z[1][0].pos[0],
+            )
+            if "".join(g.char for _, t in followers[:2] for g in t) == "OEt3":
+                extra = [g for _, t in followers[:2] for g in t]
+                pairs = [(w[0], extra[0]), (extra[-2], extra[-1])]
+                if all(
+                    any(
+                        p.curved
+                        and 0.75 * fs < p.ext[1] < 1.1 * fs
+                        and p.ext[0] < 0.32 * fs
+                        and left.pos[0] < p.mid[0] < right.pos[0]
+                        and abs(p.mid[1] - left.pos[1]) < 0.34 * fs
+                        for p in part
+                    )
+                    for left, right in pairs
+                ):
+                    w = w + extra
+                    s = "C(OEt)3"
+                    skip.update(j for j, t in followers[:2])
+        yield w, s
+
+
+def measure(part, gray, factor, fs, *, edits=None):
+    edits = edits or {}
+    if len(part) > 2000:
+        raise ValueError("Too many paths in a single region. Tighten the box.")
+    if not part:
+        raise ValueError("No vector outlines in region")
+    raw = {m.idx: outline(m) for m in part}
+    th = [
+        min(e.w0, e.w1)
+        for e in raw.values()
+        if e and 0.60 < e.length < 1.23 and 0.018 < min(e.w0, e.w1) < 0.105
+    ]
+    width = float(np.median(th)) if th else 0.044
+    hs, hu = hatch(part)
+    observations = []
+    reverse = {}
+    notes = []
+    labels = []
+    used = set(hu)
+    stems = _paired_stems(raw, width)
+    gs = glyphs(
+        [
+            m
+            for m in part
+            if m.idx not in hu
+            and m.idx not in stems
+            and not (
+                raw[m.idx]
+                and max(raw[m.idx].w0, raw[m.idx].w1) < 1.18 * width
+                and 0.16 < raw[m.idx].length < 0.41
+            )
+        ],
+        gray,
+        factor,
+        fs,
+    )
+    word_boxes = {}
+    for w, s in _chemical_words(gs, part, fs):
+        ident = w[0].mark.idx
+        word_boxes[ident] = (
+            np.min([h.mark.lo for h in w], axis=0),
+            np.max([h.mark.hi for h in w], axis=0),
+        )
+        rep = edits.get("labels", {}).get(str(ident))
+        label, pos = REVERSED.get(rep or s, (rep or s, 0))
+        g = w[pos] if -len(w) <= pos < len(w) else w[0]
+        labels.append(
+            {
+                "path": ident,
+                "reading": s,
+                "label": label,
+                "worst_error": round(max(h.score for h in w), 4),
+            }
+        )
+        used.update(h.mark.idx for h in w)
+        if label in PATTERNS or label in ATOMS:
+            observations.append(Node(g.pos.copy(), label, g.mark.color, ident, rep or s))
+            if len(w) > 1 and s in {
+                "Me",
+                "Ph",
+                "Br",
+                "Cl",
+                "t-BuNH",
+                "tBuNH",
+                "Et",
+                "Ns",
+                "Cy",
+                "Bn",
+            }:
+                reverse[ident] = np.array([w[-1].pos[0], w[0].pos[1]])
+        else:
+            notes.append(f"Unresolved text {s!r} at path {ident}.")
+    unmerged = [
+        r for i, k in raw.items() if i not in used and (r := classify(k, width)) is not None
+    ]
+    lines = cumulenes(merge_orders(triples(join_gaps(unmerged, notes))), part, notes) + hs
+    for edge in hs:
+        if len(edge.ids) == 2:
+            notes.append(f"Review short two-dash wedge {edge.ids[0]}.")
+    if len(lines) > 320:
+        raise ValueError("Too many bond-like strokes in one molecule")
+    if not lines:
+        raise ValueError("No plausible bonds in vector region")
+    used.update(j for e in lines for j in e.ids)
+    # Labels and their counters can contain short strokes. Warn about orphan long paths.
+    ignored = [m.idx for m in part if m.idx not in used and max(m.ext) > 0.53 and not m.curved]
+    if ignored:
+        notes.append("Unclassified paths remain in the region.")
+    nodes = []
+    links = []
+    joints = _occluded(lines, notes)
+    reserved = set(map(id, joints.values()))
+
+    def linked(pt, direction, key):
+        if key in joints:
+            node = joints[key]
+            for i, n in enumerate(nodes):
+                if n is node:
+                    return i
+            nodes.append(node)
+            return len(nodes) - 1
+        near = [
+            (norm(pt - n.xy), j)
+            for j, n in enumerate(nodes)
+            if n.glyph is None and id(n) not in reserved
+        ]
+        opts = []
+        for node in observations:
+            centers = [node.xy]
+            if not node.edges and node.glyph in reverse and direction[0] < -0.12:
+                centers.append(reverse[node.glyph])
+            for center in centers:
+                delta = center - pt
+                advance = delta @ direction
+                error = abs(delta @ perp(direction))
+                if -0.035 < advance < 0.62 and error < min(0.218, 0.105 + 0.36 * advance):
+                    opts.append((error + 0.23 * abs(advance - 0.32), node, center))
+        if opts and (not near or min(near)[0] > 0.10):
+            _, node, node.xy = min(opts, key=lambda z: z[0])
+            for j, n in enumerate(nodes):
+                if n is node:
+                    return j
+            nodes.append(node)
+            return len(nodes) - 1
+        if near and min(near)[0] < 0.186:
+            d, j = min(near)
+            k = len(nodes[j].edges)
+            nodes[j].xy = (nodes[j].xy * k + pt) / (k + 1)
+            return j
+        nodes.append(Node(pt.copy()))
+        return len(nodes) - 1
+
+    for e in lines:
+        a, b = linked(e.a, -e.u, (e.ids, 0)), linked(e.b, e.u, (e.ids, 1))
+        if a == b:
+            notes.append(f"Self-joined stroke {e.ids[0]}.")
+        if any(j == b for j, _ in nodes[a].edges):
+            notes.append(f"Repeated link at stroke {e.ids[0]}.")
+        nodes[a].edges.append((b, e))
+        nodes[b].edges.append((a, e))
+        links.append((a, b, e))
+
+    for n in observations:
+        if n.edges:
+            continue
+        if n.label == "H":
+            neighbors = [
+                j
+                for j in nodes
+                if j.label in {"N", "O", "S"}
+                and j.spelling == j.label
+                and abs(j.xy[0] - n.xy[0]) < 0.18 * fs
+                and 0.65 * fs < abs(j.xy[1] - n.xy[1]) < 1.25 * fs
+            ]
+            if len(neighbors) == 1:
+                neighbors[0].spelling += "H"
+                dest = neighbors[0].glyph
+                if dest in word_boxes and n.glyph in word_boxes:
+                    lo, hi = word_boxes[dest]
+                    lo2, hi2 = word_boxes[n.glyph]
+                    word_boxes[dest] = (np.minimum(lo, lo2), np.maximum(hi, hi2))
+                word_boxes.pop(n.glyph, None)
+                continue
+        notes.append(f"Detached label {n.spelling} at path {n.glyph}.")
+    for i, n in enumerate(nodes):
+        if not n.glyph and len(n.edges) == 1:
+            n.color = n.edges[0][1].color
+        if len(n.edges) > 4:
+            notes.append(f"Unusual coordination at vertex {i}.")
+    # A rectangle may capture a neighbouring compound number or condition.
+    # Return only detached glyph paths to the text reader, never a bonded label.
+    attached = {n.glyph for n in nodes if n.glyph is not None}
+    blocked = {j for _, _, e in links for j in e.ids}
+    released = set()
+    for token, (lo, hi) in word_boxes.items():
+        if token in attached:
+            continue
+        for p in part:
+            if p.idx in blocked:
+                continue
+            if (
+                np.all(p.mid >= lo - 0.27 * fs)
+                and np.all(p.mid <= hi + 0.27 * fs)
+                and not any(
+                    np.all(p.mid >= word_boxes[j][0]) and np.all(p.mid <= word_boxes[j][1])
+                    for j in attached
+                )
+            ):
+                released.add(p.idx)
+    return Sketch(nodes, links, notes, labels, ignored, width, sorted(released), word_boxes)
+
+
+def _separate_branches(frag, xy):
+    """Make room for rings around a congested achiral S/Si/P hub.
+
+    Translate an entire terminal branch, preserving ring shape, attachment
+    direction and substituent angles. Never move the visible atom or its
+    external placeholder. Keep the change only if it improves the distances.
+    """
+    from .geometry import _edges, _quality
+
+    hubs = [a for a in frag.GetAtoms() if a.GetAtomicNum() in (14, 15, 16) and a.GetDegree() >= 3]
+    if not hubs:
+        return xy
+    edges = _edges(frag)
+    hetero = np.array([a.GetAtomicNum() != 6 for a in frag.GetAtoms()])
+
+    def score(p):
+        _, q = _quality(p, edges, hetero)
+        return q["crossings"], round(q["crowding"] + 2 * q["bond_proximity"], 4)
+
+    best = score(xy)
+    if best == (0, 0):
+        return xy
+    for hub in hubs:
+        i = hub.GetIdx()
+        vectors = np.zeros_like(xy)
+        for b in hub.GetBonds():
+            if b.IsInRing() or b.GetBondTypeAsDouble() != 1:
+                continue
+            j = b.GetOtherAtomIdx(i)
+            if j <= 1 or frag.GetAtomWithIdx(j).GetDegree() < 3:
+                continue
+            seen = {i}
+            queue = [j]
+            while queue:
+                k = queue.pop()
+                if k in seen:
+                    continue
+                seen.add(k)
+                queue.extend(n.GetIdx() for n in frag.GetAtomWithIdx(k).GetNeighbors())
+            seen.remove(i)
+            if seen & {0, 1}:
+                continue
+            vectors[sorted(seen)] = unit(xy[j] - xy[i])
+        start = xy.copy()
+        for step in (0.08, 0.15, 0.21, 0.28):
+            trial = start + vectors * step
+            candidate = score(trial)
+            if candidate < best:
+                best, xy = candidate, trial
+                if best == (0, 0):
+                    break
+    return xy
+
+
+def _decoration(label, base, direction):
+    """Orient a true expandable subgraph away from its attachment, retaining the printed anchor."""
+    frag = Chem.MolFromSmiles("*" + PATTERNS[label])
+    rdDepictor.Compute2DCoords(frag)
+    xy = frag.GetConformer().GetPositions()[:, :2] * [1 / 1.5, -1 / 1.5]
+    xy = _separate_branches(frag, xy)
+    v = unit(xy[1] - xy[0])
+    r = np.stack([v, perp(v)]).T @ np.stack([direction, perp(direction)])
+    return frag, (xy - xy[1]) @ r + base
+
+
+def _complete_tetrahedra(draft, reference):
+    """Complete only missing tetrahedra on a stereo-compatible graph isomorphism.
+
+    A symmetric scaffold can align in more than one way. Compare all induced
+    assignments on labelled draft vertices and stop if they disagree.
+    """
+    unset = Chem.ChiralType.CHI_UNSPECIFIED
+
+    def stripped(m):
+        copy = Chem.Mol(m)
+        for a in copy.GetAtoms():
+            a.SetChiralTag(unset)
+        return Chem.MolToSmiles(copy, canonical=True, isomericSmiles=True)
+
+    if (
+        draft.GetNumAtoms() != reference.GetNumAtoms()
+        or draft.GetNumBonds() != reference.GetNumBonds()
+        or stripped(draft) != stripped(reference)
+    ):
+        raise ValueError(
+            "Stereo completion cannot change connectivity, elements, charge, bond orders or alkene geometry"
+        )
+    matches = reference.GetSubstructMatches(
+        draft, useChirality=True, uniquify=False, maxMatches=257
+    )
+    if not matches:
+        raise ValueError("A drawn stereocentre conflicts with the reference")
+    if len(matches) > 256:
+        raise ValueError(
+            "Too many symmetry-equivalent mappings. Supply explicit stereobonds instead"
+        )
+    signatures = set()
+    for mapping in matches:
+        marked = Chem.RenumberAtoms(reference, list(mapping))
+        for a in marked.GetAtoms():
+            a.SetAtomMapNum(a.GetIdx() + 1)
+        signatures.add(Chem.MolToSmiles(marked, canonical=True, isomericSmiles=True))
+        if len(signatures) > 1:
+            raise ValueError("Ambiguous assignment of stereocentres to the drawing")
+    mol = Chem.RenumberAtoms(reference, list(matches[0]))
+    mol.RemoveAllConformers()
+    mol.AddConformer(draft.GetConformer())
+    new = [
+        a.GetIdx()
+        for a in mol.GetAtoms()
+        if a.GetChiralTag() != unset and draft.GetAtomWithIdx(a.GetIdx()).GetChiralTag() == unset
+    ]
+    if not new:
+        raise ValueError(
+            "No missing tetrahedral stereo. Remove complete_stereo and use reference matching"
+        )
+    return mol, new
+
+
+def decode_sketch(sketch, *, edits=None, reference_stereo=None, record=None):
+    nodes, links = sketch.nodes, sketch.links
+    for token in sketch.labels:
+        label = token["label"]
+        if label not in PATTERNS and label not in ATOMS and any(ch.isalpha() for ch in label):
+            raise ValueError(f"Unreadable group at path {token['path']}. Review label or crop.")
+    edits = edits or {}
+    if len(nodes) > 240:
+        raise ValueError("Too many vector vertices")
+    rw = Chem.RWMol()
+    xy = []
+    sites = defaultdict(list)
+    pending = []
+    for i, node in enumerate(nodes):
+        label = node.label
+        if label not in PATTERNS:
+            atom = Chem.Atom(label)
+        else:
+            if len(node.edges) != 1:
+                raise ValueError(f"Expected a terminal {label} at vertex {i}")
+            j, e = node.edges[0]
+            if PATTERNS[label].startswith("=") != bool(e.double):
+                raise ValueError(f"Check terminal {label} bond order at vertex {i}")
+            frag, pts = _decoration(label, node.xy, unit(node.xy - nodes[j].xy))
+            atom = frag.GetAtomWithIdx(1)
+            sites[label].append(i)
+            pending.append((i, frag, pts))
+        rw.AddAtom(atom)
+        xy.append(node.xy)
+    wedges = []
+    has_bars = any(e.kind == "bars" for _, _, e in links)
+    hatched = {
+        a if len(nodes[a].edges) >= len(nodes[b].edges) else b
+        for a, b, e in links
+        if e.kind == "bars"
+    }
+    for a, b, e in links:
+        manual = edits.get("stereo", {}).get(str(e.ids[0]))
+        kind = e.kind
+        if manual:
+            if manual.startswith("reverse-"):
+                a, b = b, a
+            kind = manual.split("-")[-1]
+        if kind == "bars":
+            if len(nodes[a].edges) < len(nodes[b].edges):
+                a, b = b, a
+            kind = "hash"
+            sketch.notes.append(f"Review direction of equal-width hatches {e.ids[0]}.")
+        if kind == "bold" and has_bars and not e.double:
+            # With perspective hash marks an aliphatic bold bond may encode a
+            # forward substituent. Accept only a unique tetrahedral end.
+            ends = [z for z in (a, b) if len(nodes[z].edges) == 4 and nodes[z].label == "C"]
+            if not ends:
+                ends = [
+                    z
+                    for z, t in ((a, b), (b, a))
+                    if len(nodes[z].edges) == 3
+                    and nodes[z].label == "C"
+                    and len(nodes[t].edges) == 1
+                    and any(j in hatched for j, _ in nodes[z].edges)
+                ]
+            if len(ends) == 1 and ends[0] not in hatched:
+                if ends[0] != a:
+                    a, b = b, a
+                kind = "wedge"
+                sketch.notes.append(f"Review perspective bond {e.ids[0]} interpreted as forward.")
+        if a == b or rw.GetBondBetweenAtoms(a, b) is not None:
+            raise ValueError("Check duplicate or self-connected segments")
+        order = (
+            Chem.BondType.TRIPLE
+            if kind == "triple"
+            else Chem.BondType.DOUBLE
+            if e.double
+            else Chem.BondType.SINGLE
+        )
+        rw.AddBond(a, b, order)
+        if kind in ("wedge", "hash"):
+            if e.double:
+                raise ValueError("A stereobond cannot be a double bond")
+            bond = rw.GetBondBetweenAtoms(a, b)
+            bond.SetBondDir(Chem.BondDir.BEGINWEDGE if kind == "wedge" else Chem.BondDir.BEGINDASH)
+            wedges.append((a, b, kind, e.ids[0]))
+    for i, frag, pts in pending:
+        ids = {1: i}
+        for atom in list(frag.GetAtoms())[2:]:
+            j = atom.GetIdx()
+            ids[j] = rw.AddAtom(atom)
+            xy.append(pts[j])
+        for bond in frag.GetBonds():
+            a, b = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+            if a and b:
+                rw.AddBond(ids[a], ids[b], bond.GetBondType())
+    if len(xy) > 240:
+        raise ValueError("Too many atoms in expanded vector graph")
+    if len(Chem.GetMolFrags(rw)) != 1:
+        raise ValueError(
+            f"Found {len(Chem.GetMolFrags(rw))} disconnected pieces. Review labels and joints."
+        )
+    mol = rw.GetMol()
+    conf = Chem.Conformer(len(xy))
+    conf.Set3D(False)
+    for i, (x, y) in enumerate(xy):
+        conf.SetAtomPosition(i, (float(x * 1.5), float(-y * 1.5), 0))
+    mol.AddConformer(conf)
+    with rdBase.BlockLogs():
+        Chem.SanitizeMol(mol)
+        Chem.AssignChiralTypesFromBondDirs(mol, -1, True)
+        Chem.SetDoubleBondNeighborDirections(mol, mol.GetConformer())
+        Chem.SetBondStereoFromDirections(mol)
+        Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    check_scope(mol)
+    choices = {}
+    for a, b, k, idx in wedges:
+        if allene_terminal(mol, a):
+            sketch.notes.append(
+                f"Path {idx} encodes an allene projection. Axial chirality is unverified."
+            )
+            continue
+        if mol.GetAtomWithIdx(a).GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED:
+            raise ValueError(f"Unresolved wedge {idx}. Check stereocentre and narrow end.")
+        if a not in choices or k == "wedge":
+            choices[a] = b
+    for i, node in enumerate(nodes):
+        if node.spelling in ("OH", "HO", "NH", "HN", "NH2", "H2N", "SH", "HS"):
+            want = 2 if "2" in node.spelling else 1
+            if mol.GetAtomWithIdx(i).GetTotalNumHs() != want:
+                raise ValueError(f"Inconsistent H count for {node.spelling} at vertex {i}")
+    if reference_stereo is not None:
+        traced = canonical(mol)
+        mol, added = _complete_tetrahedra(mol, reference_stereo)
+        if record is not None:
+            record["stereo_completion"] = {
+                "traced": traced,
+                "vertices": added,
+                "source": "supplied identity, not inferred from the PDF",
+            }
+        sketch.notes.append(
+            f"Added {len(added)} tetrahedral assignments from the supplied reference. Check new wedges."
+        )
+        for i in added:
+            outside = [b for b in mol.GetAtomWithIdx(i).GetBonds() if not b.IsInRing()]
+            if len(outside) == 1:
+                target = outside[0].GetOtherAtomIdx(i)
+                if target < len(nodes) and not any({a, b} == {i, target} for a, b, _, _ in wedges):
+                    wedges.append((i, target, "reference", None))
+    smiles = Chem.MolToSmiles(mol, canonical=False, isomericSmiles=True)
+    order = list(map(int, mol.GetProp("_smilesAtomOutputOrder").strip("[]").strip(",").split(",")))
+    ids = {z: j for j, z in enumerate(order)}
+    dest = {k: [ids[j] for j in v] for k, v in sites.items()}
+    item = Item(
+        smiles=smiles,
+        abbreviate=list(sites),
+        abbreviation_sites=dest,
+        left_abbreviations=[
+            ids[i] for i, n in enumerate(nodes) if LEFT_FORMS.get(n.label) == n.spelling
+        ],
+        keep_hydrogens=any(n.label == "H" for n in nodes),
+    )
+    coords = np.array(xy)[order]
+    wedge_bonds = [[ids[a], ids[b]] for a, b in choices.items()]
+    aromatic = [
+        [ids[a], ids[b]]
+        for a, b, e in links
+        if e.double and mol.GetBondBetweenAtoms(a, b).GetIsAromatic()
+    ]
+    # Include a complete Kekulé pattern for aromatic rings inside abbreviations.
+    if aromatic:
+        other = Chem.Mol(mol)
+        Chem.Kekulize(other, clearAromaticFlags=True)
+        aromatic.extend(
+            [ids[b.GetBeginAtomIdx()], ids[b.GetEndAtomIdx()]]
+            for b in other.GetBonds()
+            if max(b.GetBeginAtomIdx(), b.GetEndAtomIdx()) >= len(nodes)
+            and mol.GetBondWithIdx(b.GetIdx()).GetIsAromatic()
+            and b.GetBondTypeAsDouble() == 2
+        )
+    return mol, item, coords, wedge_bonds, aromatic, ids, wedges
+
+
+def ink_pose(sketch, result, points):
+    from .schema import AtomInk, BondInk, Pose
+
+    mol, _, _, _, aromatic, ids, wedges = result
+    wedge_pairs = [[ids[a], ids[b]] for a, b, _, _ in wedges if not allene_terminal(mol, a)]
+    projections = {frozenset((a, b)): (a, b, k) for a, b, k, _ in wedges if allene_terminal(mol, a)}
+    touched = {frozenset(pair) for pair in wedge_pairs}
+    atoms = [
+        AtomInk(atom=ids[i], color=n.color)
+        for i, n in enumerate(sketch.nodes)
+        if n.color != "#000000"
+    ]
+    bonds = []
+    for a, b, e in sketch.links:
+        pair = [ids[a], ids[b]]
+        bold = e.kind == "bold" and frozenset(pair) not in touched
+        color = e.color if e.color != "#000000" else None
+        projection = None
+        if frozenset((a, b)) in projections:
+            start, end, projection = projections[frozenset((a, b))]
+            pair = [ids[start], ids[end]]
+        if bold or color or e.double or projection or e.kind == "wavy":
+            bonds.append(
+                BondInk(
+                    atoms=pair,
+                    color=color,
+                    bold=bold,
+                    wavy=e.kind == "wavy",
+                    double_position=e.double,
+                    allene_projection=projection,
+                )
+            )
+    dots = set()
+    for a, b, e in sketch.links:
+        if e.dot is None:
+            continue
+        middle = min((a, b), key=lambda n: norm(sketch.nodes[n].xy - e.dot))
+        if not allene_center(mol.GetAtomWithIdx(middle)):
+            raise ValueError("Unresolved dot on a possible cumulene")
+        dots.add(ids[middle])
+    return Pose(
+        points=points,
+        wedge_bonds=wedge_pairs,
+        aromatic_doubles=aromatic,
+        allene_dots=sorted(dots),
+        atom_ink=atoms,
+        bond_ink=bonds,
+    )

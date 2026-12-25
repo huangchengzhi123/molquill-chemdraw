@@ -29,7 +29,7 @@ DOCS = [
 
 
 @pytest.mark.parametrize("doc", DOCS, ids=lambda f: f.relative_to(ROOT).as_posix())
-def test_relative_links_and_json_recipes(doc):
+def test_relative_links_and_json_recipes(doc, tmp_path):
     text = doc.read_text(encoding="utf-8")
     prose = re.sub(r"`{3}.*?`{3}|`[^`]*`", "", text, flags=re.DOTALL)
     for url in re.findall(r"\]\(([^ )]+)\)", prose):
@@ -38,6 +38,20 @@ def test_relative_links_and_json_recipes(doc):
             assert linked.is_relative_to(ROOT) and linked.is_file(), url
     for sample in re.findall(r"```json\n(.*?)```", text, flags=re.DOTALL):
         if doc.name == "paper.md":
+            if "source_cdxml_sha256" in json.loads(sample):
+                from molquill.crosscheck import References, crosscheck
+                from molquill.pipeline import draw
+                from molquill.schema import Item
+
+                target = tmp_path / "ethanol"
+                draw(Figure(molecules=[Item(smiles="CCO")]), target, "portable")
+                digest = hashlib.sha256((target / "figure.cdxml").read_bytes()).hexdigest()
+                refs = References.model_validate_json(
+                    sample.replace("<64 lowercase hex characters from inventory.json>", digest)
+                )
+                checked = crosscheck(target, refs)
+                assert checked["ok"] and len(checked["comparisons"]) == 2
+                continue
             from molquill.replica import Blueprint
 
             recipe = Blueprint.model_validate_json((ROOT / "gallery/recipe.json").read_bytes())

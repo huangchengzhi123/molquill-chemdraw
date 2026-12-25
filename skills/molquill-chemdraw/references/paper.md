@@ -13,7 +13,50 @@ Use the best available chemical source. Preserve the original file. Keep downloa
 
 Run `python scripts/setup_env.py --paper` from the skill directory. For the CLI package install `python -m pip install ".[paper]"` from the repository and then `molquill setup-paper`. The first setup fetches the [NCATS MolVec](https://github.com/ncats/molvec) 1.0.1 JAR from [Maven Central](https://central.sonatype.com/artifact/gov.nih.ncats/molvec/1.0.1). Its SHA-256 is `9dc21c72c25f4be53eae1515d702adfd8d1c6dd9e3aa9f2bcd426e0a6b823900`. Both setup commands accept `--jar /path/to/molvec-1.0.1-jar-with-dependencies.jar`. A verified local file can also be selected using `MOLQUILL_MOLVEC`. Do not accept a different binary under that filename.
 
-Normal recognition runs locally in a headless Java process with a bounded heap. A supported jdk4py 21 wheel and platform wheels for the paper dependencies are required. Check the `paper` section of `doctor`. If a command is unavailable, report the limitation and use a verified graph or manually reviewed drawing data.
+Optical recognition runs locally in a headless Java process. The vector and landmark readers use the paper Python dependencies without launching Java. Outlined letters require a local Arial, Liberation Sans or DejaVu Sans family. Check `doctor`. If a method is unavailable, explain the limitation and use supported source data.
+
+## Outlined PDF diagrams · 矢量图
+
+After checking for attachments, use a tight crop containing the scheme, including detached reagents and the tips of arrows. Exclude article text and captions outside the drawing. For example, replace these page coordinates with the ones you inspected.
+
+```sh
+molquill replicate --input paper.pdf --page 3 --box 0.10 0.12 0.91 0.43 --vector --dpi 720 --out draft
+molquill check draft
+```
+
+This reads path geometry and outlined letters, including a limited vocabulary of condensed labels. A mixed crop with an embedded picture or live PDF text stops to avoid silently dropping atoms. Try the optical or landmark route in that case. Very small molecules, split glyphs, clipped bonds, solvents, salts and implicit stereochemistry can be missed. Automatic ordering is spatial. Review every participant and count the structures yourself.
+
+- In a map or MCP `replicate_figure` request, set the recipe to `{"method":"vector","detect_regions":true,"molecules":[{}]}` and supply page, box and dpi separately. For reviewed regions use `"method":"vector"` with individual molecule boxes and omit `detect_regions`. Vision agents can edit local JSON. A source hash, page and crop pin path-specific corrections to the exact input.
+- Inspect `recognition.json`. Vertices are in bond lengths. Path IDs are local to the crop. Use `vector_labels` keyed by a detected label path or `vector_stereo` keyed by the first bond path only after reviewing the source. Supported directions are `plain`, `wedge`, `hash`, `reverse-wedge` and `reverse-hash`. A supplied nonempty captions or lines list replaces the whole corresponding proposal list. Copy all desired entries from `vector_trace` before editing.
+- Check condensed groups after expanding them. Match wedge directions, negative signs, primes and subscripts by eye. Use a verified isomeric reference to block a mismatch. If the source omits a tetrahedral indication, `"complete_stereo":true` can add it from that explicitly supplied identity on a pinned region. It rejects conflicting or ambiguous mappings. Inspect `stereo_completion.traced` and `vertices`. Identify references and derived assumptions in the handoff.
+- A single horizontal repeated hydrocarbon section with two ordinary single-bond crossings and the printed count 2, 3 or 4 may be expanded. Unsupported markings can go undetected. Verify both ends, atom count and E/Z. For a verified expanded draft, `molquill notation draft --out typeset` uses desktop ChemDraw to build an optional bracketed CDX/CDXML companion. The program rereads the group membership, count and crossing bonds and re-expands them to check the full graph. Keep `draft/figure.cdx` and `draft/figure.cdxml` for exchange. Readers ignoring bracket metadata will interpret `notation.cdx` as a shorter molecule.
+- Use line kind `correlation` for curved double-headed annotations and `arc` for plain curves. Supply the signed `sweep` in degrees. A positive left-to-right curve bows down. Confirm nearby labels, legend and grouping. NOE arrows do not define chemical reactions. Allene projections and centre dots retain the printed view without certifying axial stereochemistry.
+
+### Independent evidence
+
+For transfer use `molquill exchange draft --out records` on the explicit folder. This writes a fresh 2D layout to `structures.sdf`, reads it back and checks ordered isomeric SMILES. Repetitions remain separate records. Do not export MOL from the shorthand edition. Overlapping copies in expanded MOL coordinates can invert E/Z. Keep the original for arrows, grouping, mixtures, relative stereochemistry and axial projections.
+
+Copy the CDXML digest from `records/inventory.json`. Use 1-based molecular positions in that inventory, excluding plain formula captions. For example, a first record containing ethanol can be checked using the following template after replacing the digest and source:
+
+```json
+{
+  "source_cdxml_sha256": "<64 lowercase hex characters from inventory.json>",
+  "evidence": [
+    {"position": 1, "source": "example, sodium adduct", "formula": "C2H6ONa", "ion": "[M+Na]+"},
+    {"position": 1, "source": "PubChem CID 702", "inchikey": "LFQSCWFLJHTTHZ-UHFFFAOYSA-N"}
+  ]
+}
+```
+
+Run `molquill crosscheck draft --against evidence.json`. Copy the formula as reported, without the charge. When a source lists the ion's composition, select `[M]+`, `[M+H]+`, `[M+Na]+`, `[M+K]+` or `[M-H]-`. Use `M` (default) for neutral composition. Only single, neutral drawings with no isotope labels support formula checks. Enter element symbols with optional counts in any order, each once. No salts, parentheses or isotope shorthand. Use a specific locator for each record, such as DOI, scheme, compound and SI page. No network access is used.
+
+The result compares the supplied data to the verified CDXML. A discrepancy returns exit code 3 and both values. Investigate the printed formula, mass, structural assignment, adduct and source location before making a correction. Agreement of formulas alone cannot establish identity. An InChIKey compares the standardized representation within the stereochemical scope of InChI. Neither check grants approval of the draft.
+
+## Assisted raster tracing · 位图标点
+
+Run `scan` and open `landmarks.html` beside its `reference.png`. Mark each skeleton vertex. At a condensed label, click the attachment letter and type the label in its printed direction. Start a group per structure. Add captions and arrows separately. Download `landmarks.json` and run `molquill replicate --input source.png --map landmarks.json --out assisted` with the original source. For a PDF scan reuse the PDF and set a sufficient resolution, for example `--dpi 720`. Aim for at least 16 real source pixels per bond.
+
+The pinned recipe records supplied positions and labels. The reader estimates bonds from pixels. Check `landmark_measurements` for each group. To correct a missing or spurious link, enter the zero-based `atoms` pair and `kind` in the region's `reviewed_links` or use the editor. The first atom is the narrow end of a wedge. A choice of `omit` removes an edge. Measured candidates and overrides remain separate. Re-run to a new folder and inspect both images. Report the assistance used.
 
 ## Run
 
@@ -108,4 +151,4 @@ Keep the entire output folder together. `review.html` uses the accompanying imag
 
 The union of ink extents has a 1,200 px long edge. Pixels with luminance below 185 count as ink. Precision counts redrawn ink near a reference stroke. Recall reverses that direction. Stroke F1 is their harmonic mean with a default 3 px tolerance. Strict ink IoU counts the intersection divided by the union of ink masks without that tolerance. Neither metric measures chemical correctness, and both can miss a single reversed wedge or an incorrect label. Always state the crop, reference, unresolved features and engine used.
 
-Limitations include dense overlapping schemes, photographs, poor contrast, unusual typography, generic R-groups, query atoms, coordination, polymers and nonstandard stereochemical conventions. Use reviewed source data or state what still needs manual inspection. Split dense pages into at most 16 molecules per crop. The image limit is 36 MP, with 72 MP total across optical boxes. Never upload source papers or local review bundles as public examples without permission.
+Limitations include dense overlapping schemes, photographs, poor contrast, unusual typography, generic R-groups, query atoms, coordination, polymers and nonstandard stereochemical conventions. Use reviewed source data or state what still needs manual inspection. Split dense pages into at most 32 molecules per crop. The image limit is 36 MP, with 72 MP total across optical boxes. Never upload source papers or local review bundles as public examples without permission.

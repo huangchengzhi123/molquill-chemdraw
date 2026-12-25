@@ -23,8 +23,33 @@ from .pipeline import check_folder, draw, json_bytes, plan
 from .schema import Canvas, Caption, Figure, Input, Item, OneLine, Point, Pose, Spec, Style, Vector
 from .typeset import caption_runs, text_width
 from .vectorfit import letter_scale, refine
+from .verify import Mismatch
 
 Box = Annotated[list[float], Field(min_length=4, max_length=4)]
+
+
+class Landmark(Spec):
+    """A visible atom or the printed attachment letter of an expandable group."""
+
+    at: Point
+    label: OneLine = "C"
+    color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] = "#000000"
+
+
+class LinkReview(Spec):
+    atoms: Annotated[list[Annotated[int, Field(ge=0, le=239)]], Field(min_length=2, max_length=2)]
+    kind: Literal[
+        "omit",
+        "single",
+        "double",
+        "double-left",
+        "double-right",
+        "triple",
+        "hash",
+        "wedge",
+        "wavy",
+        "bold",
+    ]
 
 
 class Region(Spec):
@@ -40,6 +65,19 @@ class Region(Spec):
     anchor_atoms: list[int] | None = Field(default=None, min_length=2, max_length=240)
     atom_order_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     transfer_skeleton: bool = False
+    complete_stereo: bool = Field(
+        False,
+        description="Vector only. Complete missing tetrahedral stereo from a separately verified identity. Requires a pinned crop and an exact, unambiguous graph correspondence.",
+    )
+    landmarks: list[Landmark] = Field(default_factory=list, max_length=240)
+    reviewed_links: list[LinkReview] = Field(default_factory=list, max_length=320)
+    vector_labels: dict[Annotated[str, Field(pattern=r"^\d{1,5}$")], OneLine] = Field(
+        default_factory=dict, max_length=64
+    )
+    vector_stereo: dict[
+        Annotated[str, Field(pattern=r"^\d{1,5}$")],
+        Literal["plain", "wedge", "hash", "reverse-wedge", "reverse-hash"],
+    ] = Field(default_factory=dict, max_length=64)
     highlight: Input | None = None
 
     @model_validator(mode="after")
@@ -50,9 +88,9 @@ class Region(Spec):
             if any(area[i] < self.box[i] or area[i + 2] > self.box[i + 2] for i in range(2)):
                 raise ValueError("Each exclusion must sit inside its molecule box")
         n = sum(z is not None for z in (self.name, self.inchi, self.smiles))
-        if n > 1 or ((self.points or self.transfer_skeleton) and n != 1):
+        if n > 1 or ((self.points or self.transfer_skeleton or self.complete_stereo) and n != 1):
             raise ValueError(
-                "Use one verified identity with reviewed coordinates or skeleton transfer"
+                "Use one verified identity with reviewed coordinates, stereo completion or skeleton transfer"
             )
         if self.points and (self.transfer_skeleton or self.exclude):
             raise ValueError("Manual points do not use optical exclusions or skeleton transfer")
@@ -84,7 +122,7 @@ class Region(Spec):
 class Blueprint(Spec):
     """Every coordinate is relative to the selected crop. Font sizes and bond are in points."""
 
-    molecules: list[Region] = Field(min_length=1, max_length=16)
+    molecules: list[Region] = Field(min_length=1, max_length=32)
     captions: list[Caption] = Field(default_factory=list, max_length=160)
     lines: list[Vector] = Field(default_factory=list, max_length=64)
     style: Style = "journal"
@@ -97,11 +135,63 @@ class Blueprint(Spec):
     source_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     source_page: int | None = Field(default=None, ge=1)
     source_box: Box | None = None
+    method: Literal["optical", "vector", "landmarks"] = "optical"
+    detect_regions: bool = False
+    read_captions: bool = True
+    read_arrows: bool = True
+    bold_width: float | None = Field(default=None, ge=0.08, le=20)
+    hash_spacing: float | None = Field(default=None, ge=0.08, le=25)
 
     @model_validator(mode="after")
     def verify_coordinates(self):
+        if self.detect_regions and (self.method != "vector" or self.molecules != [Region()]):
+            raise ValueError(
+                "Automatic region detection uses vector mode and one empty region. Use a reviewed map for individual identities."
+            )
         if self.source_box:
             check_box(self.source_box)
+        for reg in self.molecules:
+            if self.method == "landmarks":
+                if not (self.source_box and self.source_sha256 and self.source_page):
+                    raise ValueError("Landmarks need a pinned source digest, page and crop")
+                if (
+                    len(reg.landmarks) < 2
+                    or reg.exclude
+                    or reg.transfer_skeleton
+                    or reg.points
+                    or reg.highlight
+                    or reg.abbreviate is not None
+                ):
+                    raise ValueError(
+                        "Use at least two landmarks per region without optical overrides"
+                    )
+                for pt in reg.landmarks:
+                    if not pt.label or not all(
+                        reg.box[i] <= v <= reg.box[i + 2] for i, v in enumerate(pt.at)
+                    ):
+                        raise ValueError("Keep labelled landmarks inside their molecule box")
+                seen = set()
+                for link in reg.reviewed_links:
+                    pair = frozenset(link.atoms)
+                    if len(pair) != 2 or max(pair) >= len(reg.landmarks) or pair in seen:
+                        raise ValueError("Use distinct, valid pairs of landmark indices")
+                    seen.add(pair)
+            elif reg.landmarks or reg.reviewed_links:
+                raise ValueError("Set method to landmarks when supplying atom hints")
+            if self.method == "vector" and (
+                reg.transfer_skeleton or reg.abbreviate is not None or reg.points or reg.highlight
+            ):
+                raise ValueError(
+                    "Vector mode reads the printed groups and positions. Use plain regions with optional reference identities."
+                )
+            reviewed_paths = reg.vector_labels or reg.vector_stereo or reg.complete_stereo
+            if reviewed_paths and (
+                self.method != "vector"
+                or not (self.source_box and self.source_sha256 and self.source_page)
+            ):
+                raise ValueError(
+                    "Path reviews need vector mode with a pinned PDF digest, page and crop"
+                )
         for label in self.captions:
             normal(label.at)
         for line in self.lines:
@@ -336,6 +426,11 @@ def _choose(region, trials, reference, recipe):
         if len(counts) > 1:
             record["issue"] = "Conflicting optical candidates. Supply a verified identity."
             return None, record
+        if len(trials) > 1 and counts[0][1] < 2:
+            record["issue"] = (
+                "Only one optical resampling returned a graph. Supply a verified identity or review the source vectors."
+            )
+            return None, record
         choice = counts[0][0]
         target = parse_smiles(choice)
     record["selected"] = choice
@@ -478,6 +573,8 @@ def _canvas(parts, capture_data, recipe):
         poses=poses,
         bond=b,
         stroke=recipe.stroke or round(b * 0.044, 4),
+        bold_width=recipe.bold_width,
+        hash_spacing=recipe.hash_spacing,
         font=recipe.font or round(b * (2 / 3), 3),
         margin=recipe.margin,
         spacing=recipe.spacing,
@@ -525,16 +622,26 @@ def _space_expansions(item, pose, canvas):
         boxes = np.array(rectangles) / bond
         lower, upper = boxes[:, :2], boxes[:, 2:]
     bounds = np.array([canvas.width, canvas.height]) / bond
+    # A true hidden clash must outweigh a possible collision with a nearby
+    # caption. Paper layouts may deliberately overlap visible ring vertices.
+    hidden = np.asarray(hidden_atoms)
+    nonbonded = np.ones((len(points), len(points)), bool)
+    np.fill_diagonal(nonbonded, False)
+    nonbonded[edges[:, 0], edges[:, 1]] = False
+    nonbonded[edges[:, 1], edges[:, 0]] = False
+    hidden_pairs = nonbonded[hidden]
 
     def crowding(coords):
         if (coords <= 0).any() or (coords >= bounds).any():
             return math.inf, math.inf
         _, q = _quality(coords, edges, hetero)
-        penalty = q["bond_proximity"] * 2 + q["crowding"]
+        distances = np.linalg.norm(coords[hidden_atoms, None, :] - coords[None, :, :], axis=2)
+        close = float(np.maximum(0, 0.74 - distances[hidden_pairs]).sum())
+        penalty = q["bond_proximity"] * 2 + q["crowding"] + 25 * close
         if rectangles:
             pts = coords[hidden_atoms, None, :]
             gap = np.linalg.norm(pts - np.clip(pts, lower, upper), axis=2)
-            penalty += float(np.maximum(0, 0.5 - gap).sum()) * 4
+            penalty += float(np.maximum(0, 0.5 - gap).sum()) * 0.55
         return q["crossings"], round(penalty, 4)
 
     score = crowding(points)
@@ -563,7 +670,7 @@ def _space_expansions(item, pose, canvas):
         # Try the opposite branch of the single attachment and small changes in
         # direction. Keep linear groups straight and preserve internal lengths.
         linear = mol.GetAtomWithIdx(group.anchor).GetHybridization() == Chem.HybridizationType.SP
-        offsets = (0,) if linear else (0, 12, -12, 18, -18, 24, -24)
+        offsets = (0,) if linear else (0, 12, -12, 18, -18, 24, -24, 34, -34, 45, -45, 56, -56)
         start = points[hidden] - pivot
         alternate = start @ (2 * np.outer(axis, axis) - np.eye(2))
         best = points
@@ -710,8 +817,14 @@ def replicate(
     fresh(out)
     if not 0 <= tolerance <= 12 or not 480 <= resolution <= 4800:
         raise ValueError("Use a 0–12 px tolerance and a 480–4800 px rendering")
-    c = _source(src, recipe, page, box, dpi, vectors=True)
-    figure, records = _trace(c, recipe)
+    vector = recipe.method in ("vector", "landmarks")
+    c = _source(src, recipe, page, box, dpi, vectors=not vector)
+    if vector:
+        from .vectors import vector_trace
+
+        figure, records, route = vector_trace(src, c, recipe)
+    else:
+        figure, records = _trace(c, recipe)
     # Full vector/text evidence is opt-in via scan. Do not duplicate it in the report.
     c.info.pop("pdf", None)
     evidence = {
@@ -720,20 +833,38 @@ def replicate(
         "review_required": True,
         "warning": "Matching several renders is not independent chemical evidence. Verify every label, stereocentre, bond and arrow against the source.",
     }
+    if vector:
+        evidence["vector_trace"] = route
+        evidence["warning"] = (
+            "Vector trace draft. Verify abbreviations, stereo, clipped bonds, text and reaction roles against the original. Geometry is not independent proof of identity."
+        )
+        if recipe.method == "landmarks":
+            evidence["warning"] = (
+                "Assisted draft. All atom positions and labels were supplied. Bond estimates from pixels need review, including stereo, close marks and omitted bonds."
+            )
     base = {
         "reference.png": png(c.image),
         "blueprint.json": json_bytes(recipe.model_dump(exclude_none=True)),
         "recognition.json": json_bytes(evidence),
     }
-    if not figure:
+
+    def halt(failure=None):
+        import re
+
         from .compare import unresolved
 
+        if failure:
+            evidence["readback_failure"] = failure
+            pos = re.search(r"at structure (\d+)", failure)
+            if pos and 0 < int(pos[1]) <= len(records):
+                records[int(pos[1]) - 1]["issue"] = failure
+            base["recognition.json"] = json_bytes(evidence)
         can_trace = any(row.identity() for row in recipe.molecules)
         if can_trace:
             from .trace_editor import editor
 
             base["trace.html"] = editor(c, recipe)
-        base["review.html"] = unresolved(records, can_trace)
+        base["review.html"] = unresolved(records, can_trace, failure)
         save(out, base)
         return {
             "ok": False,
@@ -745,8 +876,12 @@ def replicate(
                 {"item": i, "issue": row["issue"]}
                 for i, row in enumerate(records, 1)
                 if "issue" in row
-            ],
+            ]
+            or [{"issue": failure or "No structures could be recovered"}],
         }
+
+    if not figure:
+        return halt()
     matched = all(row["match"] is True for row in records)
     conflict = any(len(r.get("candidate_counts", {})) > 1 for r in records)
     state = "reference-matched" if matched and not conflict else "review-required"
@@ -757,10 +892,20 @@ def replicate(
         if conflict
         else "候选图稿。存在未经独立核对的识别结果或人工指定坐标。"
     )
+    if vector:
+        label = "PDF 矢量复刻候选。须复查缩写、立体键、重叠处、箭头及文字。结构回读只验证文件和候选图一致。"
+        if recipe.method == "landmarks":
+            label = "位图辅助稿。原子和标签来自标点，程序据笔画估计连接。请核对每根键、手性和文字。"
+        state = "review-required"
     with tempfile.TemporaryDirectory(prefix="mq-replica-") as td:
         folder = Path(td) / "bundle"
-        result = draw(figure, folder, engine, resolution)
-        check_folder(folder)
+        try:
+            result = draw(figure, folder, engine, resolution)
+            check_folder(folder)
+        except Mismatch as exc:
+            if not vector:
+                raise
+            return halt(str(exc)[:500])
         with Image.open(folder / "figure.png") as rendered:
             metrics, art = compare_images(c.image, rendered, tolerance=tolerance)
         files = {p.name: p.read_bytes() for p in folder.iterdir()}
@@ -783,7 +928,7 @@ def replicate(
             "sha256": {n: _digest(b) for n, b in extra.items()},
         }
         report["warnings"].append(evidence["warning"])
-        if not matched:
+        if not matched and not vector:
             report["warnings"].append(
                 "Optical identity not independently confirmed for every structure. Treat this drawing as a draft."
             )
