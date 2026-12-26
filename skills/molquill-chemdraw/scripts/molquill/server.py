@@ -14,6 +14,7 @@ from .annotations import annotate
 from .capture import EXTENSIONS, FULL, scan
 from .chemistry import lookup
 from .cli import doctor
+from .crosscheck import References, crosscheck
 from .pipeline import check_folder, draw, plan
 from .recover import recover
 from .replica import Blueprint, replicate, trace
@@ -109,15 +110,30 @@ def create_server(root: Path, engine: Backend = "portable", inbox: Path | None =
             raise ValueError("Only figures created during this connection can be opened")
         return destination(root, slug)
 
-    @api.tool(annotations=READ)
-    def check_figure(slug: str) -> dict:
-        """Recheck serialized output for a drawing made during this connection."""
-        return check_folder(current(slug))
+    def sheet_path(slug, sheet):
+        path = current(slug)
+        if sheet == 1:
+            return path
+        if sheet != 2 or "second_sheet" not in check_folder(path):
+            raise ValueError("Select sheet 1 or a verified second sheet.")
+        return path / "variant-2"
 
     @api.tool(annotations=READ)
-    def preview_figure(slug: str) -> Image:
+    def check_figure(slug: str, sheet: int = 1, against: References | None = None) -> dict:
+        """Check this connection's drawing and return its CDXML digest. Optionally compare independent, digest-bound evidence including isomeric SMILES. Only send molecular identities with permission."""
+        path = sheet_path(slug, sheet)
+        if against is not None:
+            return crosscheck(path, against)
+        result = check_folder(path)
+        result["source_cdxml_sha256"] = hashlib.sha256(
+            (path / "figure.cdxml").read_bytes()
+        ).hexdigest()
+        return result
+
+    @api.tool(annotations=READ)
+    def preview_figure(slug: str, sheet: int = 1) -> Image:
         """Return the verified PNG of a drawing created during this connection to the client."""
-        path = current(slug)
+        path = sheet_path(slug, sheet)
         check_folder(path)
         return Image(data=(path / "figure.png").read_bytes(), format="png")
 
@@ -242,11 +258,11 @@ def create_server(root: Path, engine: Backend = "portable", inbox: Path | None =
             recipe: Blueprint,
             page: int | None = None,
             box: list[float] | None = None,
-            dpi: int = 480,
+            dpi: int | None = None,
             pixels: int = 1800,
             tolerance: int = 3,
         ) -> dict:
-            """Rebuild a staged structure or scheme. For an outlined PDF crop, pass method='vector', detect_regions=true and molecules=[{}] in the recipe. Use method='landmarks' with pinned atom points for assisted pixel analysis. Check every draft, arrow, abbreviation and stereobond."""
+            """Rebuild a staged structure or scheme. For automatic PDF or image recognition, pass method='auto', detect_regions=true and molecules=[{}] in the recipe. Use scheme or figure for the corresponding printed PDF number. Use method='vector' for strict outlined paths without chair inference. Use method='landmarks' with pinned atom points for assisted pixel analysis. Check every draft, arrow, abbreviation and stereobond."""
             with lock:
                 out = destination(root, slug)
                 result = replicate(
@@ -255,7 +271,7 @@ def create_server(root: Path, engine: Backend = "portable", inbox: Path | None =
                     recipe,
                     page=page,
                     box=box,
-                    dpi=dpi,
+                    dpi=dpi if dpi is not None else (720 if recipe.method == "auto" else 480),
                     engine=engine,
                     resolution=pixels,
                     tolerance=tolerance,

@@ -117,7 +117,7 @@ def draw(spec: Figure, out: Path, engine: Backend = "auto", pixels=1800) -> dict
     }
 
 
-def check_folder(out: Path):
+def check_folder(out: Path, *, _second=False):
     """Verify a delivered bundle against its local spec and original checksums."""
     if out.is_symlink():
         raise ValueError("Select a regular output folder")
@@ -150,6 +150,8 @@ def check_folder(out: Path):
             "review.html",
             "comparison.json",
         }
+        if "stereochemistry" in report["replication"]:
+            extra.update({"stereo.json", "stereo.html"})
         sums = report["replication"].get("sha256", {})
         if set(sums) != extra:
             raise Mismatch("Unexpected replica manifest")
@@ -173,8 +175,22 @@ def check_folder(out: Path):
         if getattr(Chem, "HasChemDrawCDXSupport", lambda: False)():
             _compare(decode(data["figure.cdx"], binary=True), expect, "Saved CDX")
             binary = True
+    companion = {}
+    if "second_sheet" in report:
+        sheet = out / "variant-2"
+        if (
+            _second
+            or sheet.is_symlink()
+            or not sheet.is_dir()
+            or getattr(sheet, "is_junction", lambda: False)()
+        ):
+            raise Mismatch("Missing or unsafe companion sheet")
+        if _digest(read("variant-2/report.json")) != report["second_sheet"]:
+            raise Mismatch("The companion sheet manifest differs from the original")
+        companion["second_sheet"] = check_folder(sheet, _second=True)
     return {
         "ok": True,
+        **companion,
         "hashes_checked": len(files) + len(extra),
         "placement_check": "replayed"
         if compare_layout

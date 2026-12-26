@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_expandable_fragments(label):
     # Diazo groups attach to an aliphatic carbon via a double bond.
     pattern = PATTERNS[label]
-    smile = f"FC({pattern})C" if pattern.startswith("=") else f"Fc2ccc({pattern})cc2"
+    # The outer phenyl ring must not consume a label inside the pendant fragment.
+    smile = f"FC({pattern})C" if pattern.startswith("=") else f"Fc%99ccc({pattern})cc%99"
     item = Item(smiles=smile, abbreviate=[label])
     entries, _, data, result = plan(Figure(molecules=[item]))
     assert result["checks"]["cdxml"]["isomeric_smiles_match"]

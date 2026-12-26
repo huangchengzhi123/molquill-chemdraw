@@ -13,7 +13,7 @@ from rdkit.Chem.Draw import rdMolDraw2D as Draw
 from rdkit.Geometry import Point2D
 
 from .abbreviations import abbreviated_view
-from .cdxml import molecular_graph, rgb
+from .cdxml import _orient_wedges, molecular_graph, rgb
 from .layout import Page
 from .verify import Mismatch
 
@@ -22,14 +22,128 @@ ET.register_namespace("", NS)
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 
-def _molecule(target, graph, theme, spacing=18, margin=0.087):
+def _hatch_paths(svg, mol, pitch, width):
+    """Match the physical spacing of a hashed wedge in portable previews.
+
+    Only resample a complete, straight, uniformly spaced fan of disjoint
+    strokes supplied by RDKit. Preserve the taper, endpoint and colour.
+    A wavy bond, a plain dash, or an unknown SVG format is left untouched.
+    """
+    import numpy as np
+
+    grouped = {}
+    for line in svg:
+        obj = line.get("class", "").split(" ")[0]
+        if not obj.startswith("bond-") or not obj[5:].isdigit():
+            continue
+        idx = int(obj[5:])
+        if mol.GetBondWithIdx(idx).GetBondDir() == Chem.BondDir.BEGINDASH:
+            grouped.setdefault(idx, []).append(line)
+    for lines in grouped.values():
+        if not 5 <= len(lines) <= 120:
+            continue
+        raw = [
+            re.fullmatch(
+                r"M\s*([-.0-9]+),([-.0-9]+)\s*L\s*([-.0-9]+),([-.0-9]+)", e.get("d", "").strip()
+            )
+            for e in lines
+        ]
+        if not all(raw):
+            continue
+        xy = np.asarray([e.groups() for e in raw], float).reshape(-1, 2, 2)
+        centers = xy.mean(axis=1)
+        steps = np.diff(centers, axis=0)
+        lengths = np.linalg.norm(xy[:, 1] - xy[:, 0], axis=1)
+        if np.max(np.abs(steps - steps.mean(axis=0))) > 0.32 or min(np.diff(lengths)) < 0.12:
+            continue
+        if lengths[-1] < 2.2 * lengths[0] or np.max(abs(np.diff(xy, n=2, axis=0))) > 0.35:
+            continue
+        # Approximate the tip by linear extrapolation from the printed bars.
+        tip = xy[0] - steps.mean(axis=0)
+        length = float(np.linalg.norm(centers[-1] - tip.mean(axis=0)))
+        count = max(3, min(len(lines), round(length / max(pitch, 1.95 * width))))
+        if count >= len(lines):
+            continue
+        for i, line in enumerate(lines):
+            if i >= count:
+                svg.remove(line)
+                continue
+            t = ((i + 1) * len(lines) / count - 1) / (len(lines) - 1)
+            (x, y), (u, v) = xy[0] * (1 - t) + xy[-1] * t
+            line.set("d", f"M {x:.2f},{y:.2f} L {u:.2f},{v:.2f}")
+            line.set(
+                "style",
+                re.sub(
+                    r"stroke-width:[\d.]+px",
+                    f"stroke-width:{min(width, length / count * 0.49):.2f}px",
+                    line.get("style", ""),
+                ),
+            )
+
+
+def _align_groups(drawing, mol, original, groups, drawer):
+    """On a near-vertical bond, align a reversed group to its bonded letter.
+
+    RDKit can centre the start of 'MeO' on the oxygen site. Only move
+    an intact, single-row abbreviation if its opposite end is precisely
+    where the attached atom should have been.
+    """
+    table = {g.anchor: g for g in groups if g.left}
+    if not table:
+        return
+    for i, idx in enumerate(original):
+        if idx not in table:
+            continue
+        a = mol.GetAtomWithIdx(i)
+        if a.GetDegree() != 1:
+            continue
+        q = drawer.GetDrawCoords(i)
+        neighbor = drawer.GetDrawCoords(a.GetNeighbors()[0].GetIdx())
+        if abs(q.x - neighbor.x) > 0.61 * abs(q.y - neighbor.y):
+            continue
+        parts = [el for el in drawing if el.get("class") == f"atom-{i}"]
+        if len(parts) < 2 or any(el.get("transform") is not None for el in parts):
+            continue
+
+        def mid(e):
+            nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", e.get("d", ""))]
+            if not nums or len(nums) % 2:
+                return None
+            xs = nums[::2]
+            return (min(xs) + max(xs)) / 2
+
+        first, last = mid(parts[0]), mid(parts[-1])
+        if (
+            first is None
+            or last is None
+            or last <= first
+            or abs(q.x - first) > 0.18 * (last - first)
+        ):
+            continue
+        for el in parts:
+            el.set("transform", f"translate({q.x - last:.2f} 0)")
+
+
+def _molecule(target, graph, theme, spacing=18, margin=0.087, hash_spacing=None):
     e = graph.entry
     # Draw at a known physical scale. Do not rescale smaller molecules to fill their slot.
     unit = 72
     mol, unknown = molecular_graph(e.mol)
     from .chemistry import imine_at
 
+    if any(t.projection for t in e.bond_ink.values()):
+        for idx, ink in e.bond_ink.items():
+            if ink.projection:
+                mol.GetBondWithIdx(idx).SetIntProp("_mqWedgeFrom", ink.atoms[0])
+        posed = _orient_wedges(mol)
+        for bond in mol.GetBonds():
+            posed.GetBondWithIdx(bond.GetIdx()).SetBondDir(bond.GetBondDir())
+        mol = posed
     for idx, ink in e.bond_ink.items():
+        if ink.projection:
+            mol.GetBondWithIdx(idx).SetBondDir(
+                Chem.BondDir.BEGINWEDGE if ink.projection == "wedge" else Chem.BondDir.BEGINDASH
+            )
         if ink.wavy:
             bond = mol.GetBondWithIdx(idx)
             bond.SetBondDir(Chem.BondDir.UNKNOWN)
@@ -69,7 +183,10 @@ def _molecule(target, graph, theme, spacing=18, margin=0.087):
         "g",
         transform=f"translate({graph.x:.4f} {graph.y:.4f}) scale({scale:.7f}) translate({-size / 2} {-size / 2})",
     )
-    for shape in ET.fromstring(drawer.GetDrawingText()):
+    drawing = ET.fromstring(drawer.GetDrawingText())
+    _align_groups(drawing, mol, atom_ids, e.groups, drawer)
+    _hatch_paths(drawing, mol, (hash_spacing or theme.bond * 0.14) / scale, theme.width / scale)
+    for shape in drawing:
         cls = shape.get("class", "")
         kind, _, num = cls.split(" ")[0].partition("-")
         if kind == "bond":
@@ -77,6 +194,15 @@ def _molecule(target, graph, theme, spacing=18, margin=0.087):
             style = e.bond_ink.get(bond_ids[int(num)])
             if style and style.color:
                 color = style.color
+            if style and style.bold and "style" in shape.attrib:
+                shape.set(
+                    "style",
+                    re.sub(
+                        r"stroke-width:[\d.]+px",
+                        f"stroke-width:{opts.bondLineWidth * 3.2:.2f}px",
+                        shape.get("style"),
+                    ),
+                )
         elif kind == "atom" and atom_ids[int(num)] in e.atom_ink:
             color = e.atom_ink[atom_ids[int(num)]]
         elif kind == "atom" and atom_ids[int(num)] in e.marks:
@@ -141,7 +267,7 @@ def portable(page: Page) -> bytes:
         viewBox=f"0 0 {page.width} {page.height}",
     )
     for graph in page.graphs:
-        _molecule(root, graph, page.theme, page.spacing, page.margin)
+        _molecule(root, graph, page.theme, page.spacing, page.margin, page.hash_spacing)
     for shape in page.shapes:
         target = root
         if shape.kind in ("arc", "correlation", "curved_arrow"):
@@ -177,6 +303,11 @@ def portable(page: Page) -> bytes:
                 width=str(shape.end - shape.start),
                 height=str(shape.end_y - shape.y),
                 rx=str(shape.corner_radius or 0),
+                **(
+                    {"stroke-dasharray": str(6 * (shape.line_width or page.theme.width))}
+                    if shape.dashed
+                    else {}
+                ),
                 stroke=shape.color,
                 fill="none",
                 **{"stroke-width": str(shape.line_width or page.theme.width)},

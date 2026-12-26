@@ -124,7 +124,7 @@ class Blueprint(Spec):
 
     molecules: list[Region] = Field(min_length=1, max_length=32)
     captions: list[Caption] = Field(default_factory=list, max_length=160)
-    lines: list[Vector] = Field(default_factory=list, max_length=120)
+    lines: list[Vector] = Field(default_factory=list, max_length=320)
     style: Style = "journal"
     bond: float | None = Field(default=None, ge=3, le=80)
     stroke: float | None = Field(default=None, ge=0.06, le=9)
@@ -135,7 +135,9 @@ class Blueprint(Spec):
     source_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     source_page: int | None = Field(default=None, ge=1)
     source_box: Box | None = None
-    method: Literal["optical", "vector", "landmarks"] = "optical"
+    method: Literal["optical", "vector", "landmarks", "auto"] = "optical"
+    scheme: int | None = Field(default=None, ge=1, le=9999)
+    figure: int | None = Field(default=None, ge=1, le=9999)
     detect_regions: bool = False
     read_captions: bool = True
     read_arrows: bool = True
@@ -144,7 +146,15 @@ class Blueprint(Spec):
 
     @model_validator(mode="after")
     def verify_coordinates(self):
-        if self.detect_regions and (self.method != "vector" or self.molecules != [Region()]):
+        if self.scheme and self.figure:
+            raise ValueError("Specify a scheme or figure number, not both.")
+        if (self.scheme or self.figure) and (self.method != "auto" or self.source_box):
+            raise ValueError("Use numbered schemes or figures with auto mode and no crop override")
+        if self.method == "auto" and (not self.detect_regions or self.lines or self.captions):
+            raise ValueError("Use detect_regions and no supplied annotations in auto mode.")
+        if self.detect_regions and (
+            self.method not in ("vector", "auto") or self.molecules != [Region()]
+        ):
             raise ValueError(
                 "Automatic region detection uses vector mode and one empty region. Use a reviewed map for individual identities."
             )
@@ -817,12 +827,40 @@ def replicate(
     fresh(out)
     if not 0 <= tolerance <= 12 or not 480 <= resolution <= 4800:
         raise ValueError("Use a 0–12 px tolerance and a 480–4800 px rendering")
-    vector = recipe.method in ("vector", "landmarks")
+    vector = recipe.method in ("vector", "landmarks", "auto")
+    locator = None
+    kind = "figure" if recipe.figure else "scheme"
+    number = recipe.figure or recipe.scheme
+    if number is not None:
+        from .scheme import locate
+
+        if box is not None:
+            raise ValueError(f"Use a {kind} number or a crop, not both")
+        locator = locate(src, number, page or recipe.source_page, dpi, kind=kind)
+        page, box, dpi = locator["page"], locator["box"], locator["dpi"]
     c = _source(src, recipe, page, box, dpi, vectors=not vector)
+    if locator:
+        if locator["source_sha256"] != c.info["sha256"]:
+            raise ValueError("Source changed after locating the scheme.")
+        c.info.update({kind: number, "locator": locator["locator"]})
+    return _replicate_captured(src, out, recipe, c, engine, resolution, tolerance)
+
+
+def _replicate_captured(src, out, recipe, c, engine, resolution, tolerance, *, choice=0):
+    vector = recipe.method in ("vector", "landmarks", "auto")
+    variant = False
     if vector:
+        from .scheme import raster_source
         from .vectors import vector_trace
 
-        figure, records, route = vector_trace(src, c, recipe)
+        if recipe.method == "auto" and raster_source(src, c):
+            from .resample import verify_raster
+
+            c, figure, records, route = verify_raster(src, c, recipe, choice)
+            variant = bool(route.get("variant_tables"))
+        else:
+            figure, records, route = vector_trace(src, c, recipe, choice=choice)
+            variant = bool(route.get("variant_tables"))
     else:
         figure, records = _trace(c, recipe)
     # Full vector/text evidence is opt-in via scan. Do not duplicate it in the report.
@@ -838,6 +876,11 @@ def replicate(
         evidence["warning"] = (
             "Vector trace draft. Verify abbreviations, stereo, clipped bonds, text and reaction roles against the original. Geometry is not independent proof of identity."
         )
+        if recipe.method == "auto":
+            evidence["warning"] = (
+                "Automatic reconstruction. Verify labels, connectivity, stereochemistry and omissions "
+                "against the source. No independent chemical reference was supplied."
+            )
         if recipe.method == "landmarks":
             evidence["warning"] = (
                 "Assisted draft. All atom positions and labels were supplied. Bond estimates from pixels need review, including stereo, close marks and omitted bonds."
@@ -894,6 +937,16 @@ def replicate(
     )
     if vector:
         label = "PDF 矢量复刻候选。须复查缩写、立体键、重叠处、箭头及文字。结构回读只验证文件和候选图一致。"
+        if recipe.method == "auto":
+            label = "自动复刻候选。请对照原图核查缺失结构、键连、立体化学与标注。"
+            if route.get("stereo_conflicts"):
+                label += " 检出原图 R/S 标注和图示构型不一致。保留图中楔线，请复核。"
+            if variant and route["variant_tables"][0].get("kind") == "positional_alkenes":
+                label += " 虚线双键已分成环内和环外两页。未指定 a/b 对应关系，共用结构只计一次。"
+            elif variant:
+                label += f" 共用骨架按第 {choice + 1} 行展开，青色标明当前取代基。两张图中的共用产物请勿重复计数。"
+            if any(row.get("chair_projection") for row in records):
+                label += " 部分构型按环的透视画法推断，未独立确证。"
         if recipe.method == "landmarks":
             label = "位图辅助稿。原子和标签来自标点，程序据笔画估计连接。请核对每根键、手性和文字。"
         state = "review-required"
@@ -913,7 +966,7 @@ def replicate(
             **base,
             **art,
             "comparison.json": json_bytes(metrics),
-            "review.html": html(metrics, label, records),
+            "review.html": html(metrics, label, records, stereo=recipe.method == "auto"),
         }
         import json
 
@@ -927,7 +980,34 @@ def replicate(
             "expected_graphs_matched": matched,
             "sha256": {n: _digest(b) for n, b in extra.items()},
         }
+        if recipe.method == "auto":
+            from .stereosites import ledger
+            from .stereoview import render
+
+            evidence_map = ledger(records, route, c.info, metrics, report["engine"])
+            extra["stereo.json"] = json_bytes(evidence_map)
+            extra["stereo.html"] = render(evidence_map)
+            report["replication"]["stereochemistry"] = evidence_map["counts"]
+            report["replication"]["sha256"].update(
+                {n: _digest(extra[n]) for n in ("stereo.json", "stereo.html")}
+            )
+            result["stereochemistry"] = evidence_map["counts"]
         report["warnings"].append(evidence["warning"])
+        if any(row.get("chair_projection") for row in records):
+            report["warnings"].append(
+                "Added provisional stereobonds from a perspective drawing. "
+                "Check the convention and configurations against independent evidence."
+            )
+        if any(
+            q.get("evidence") == "inside_angle"
+            for r in records
+            for q in r.get("stereo_audit", {}).get("sites", [])
+        ):
+            report["warnings"].append(
+                "A wedge is inside the smaller angle of two bonds at an acyclic stereocentre. Check the assigned configuration independently (IUPAC ST-1.2.3)."
+            )
+        if vector and route.get("warnings"):
+            report["warnings"].extend(route["warnings"])
         if vector and route.get("no_reaction_line_indices"):
             report["warnings"].append(
                 "Crossed-out arrow with a negative result. Exclude it from productive steps. "
@@ -956,14 +1036,35 @@ def replicate(
             report["warnings"].append(
                 "Large visual differences. Review differences.png before using this drawing."
             )
+        alternate = None
+        if variant and not choice:
+            other = Path(td) / "variant-2"
+            alt = _replicate_captured(
+                src, other, recipe, c, report["engine"], resolution, tolerance, choice=1
+            )
+            if not alt.get("ok"):
+                return halt("The other variant did not survive readback. Review both assignments.")
+            check_folder(other)
+            alternate = {p.name: p.read_bytes() for p in other.iterdir()}
+            report["second_sheet"] = _digest(alternate["report.json"])
+            report["warnings"].append(
+                "Second structural assignment in variant-2. Check each sheet independently."
+            )
         files["report.json"] = json_bytes(report)
         save(out, {**files, **extra})
+        if alternate:
+            save(out / "variant-2", alternate)
+            check_folder(out)
+            result["second_sheet"] = "variant-2"
+            result["additional_structures"] = len(route["variant_tables"])
     return {
         **result,
         "path": str(out.resolve()),
         "status": state,
         "visual_review_required": True,
         "stroke_f1": metrics["stroke_f1"],
-        "files": list(files) + list(extra),
+        "files": list(files)
+        + list(extra)
+        + (["variant-2/" + p for p in alternate] if alternate else []),
         "warnings": report["warnings"],
     }

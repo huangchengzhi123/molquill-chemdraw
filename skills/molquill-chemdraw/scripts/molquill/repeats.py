@@ -1,4 +1,4 @@
-"""Expand one explicit, horizontal, numeric repeat in a vector skeleton.
+"""Expand explicit horizontal numeric repeats in a vector skeleton.
 
 Conservative subset only. Two unambiguous single-bond crossings and a
 translational hydrocarbon unit are mandatory. Never assume a polymer length.
@@ -19,7 +19,7 @@ def pairs(marks, gray, bond, scale, fs):
         and p.width > 0
         and len(p.xy) == 2
         and p.ext[0] < 0.06 * bond
-        and 1.12 * bond < p.ext[1] < 6 * bond
+        and 0.58 * bond < p.ext[1] < 6 * bond
     ]
     if len(stems) > 128:
         raise ValueError("Too many possible repeat brackets. Choose a smaller crop.")
@@ -29,7 +29,7 @@ def pairs(marks, gray, bond, scale, fs):
         choices = [
             p
             for p in stems
-            if p.mid[0] > left.mid[0] + 0.45
+            if p.mid[0] > left.mid[0] + 0.16
             and p.xy[0, 1] > p.xy[1, 1]
             and abs(p.mid[1] - left.mid[1]) < 0.13
             and abs(p.ext[1] - left.ext[1]) < 0.1
@@ -46,7 +46,21 @@ def pairs(marks, gray, bond, scale, fs):
             g = identify(m.scaled(bond), gray, scale, fs / bond)
             if g and g.char.isdigit() and g.score < 0.15:
                 counts.append((m.idx, g.char))
+        if left.ext[1] < 1.12 and not (
+            left.bow < 0 < right.bow and right.mid[0] - left.mid[0] < 1.2
+        ):
+            continue
         yield left, right, counts
+
+
+def typography(repeat, marks, bond):
+    """Retain source bows and the numeral footprint separately from chemistry."""
+    paths = {m.idx: m for m in marks}
+    for unit in [repeat, *repeat.get("additional", [])]:
+        a, b, n = map(paths.get, unit["paths"])
+        if a is not None and b is not None and n is not None:
+            unit["bows"] = [round(q.bow / bond, 6) for q in (a, b)]
+            unit["number_box"] = (np.r_[n.lo, n.hi] / bond).round(6).tolist()
 
 
 def _cut(sk, p, direction):
@@ -64,7 +78,7 @@ def _cut(sk, p, direction):
     return result
 
 
-def expand(sk, brackets, rec):
+def expand(sk, brackets, rec, *, extended=False):
     matched = []
     for left, right, counts in brackets:
         incoming = _cut(sk, left, -1)
@@ -76,14 +90,63 @@ def expand(sk, brackets, rec):
         matched.append((left, right, counts, incoming[0], outgoing[0]))
     if not matched:
         return set()
-    if len(matched) != 1:
-        raise ValueError("Nested or multiple bracketed units require review.")
-    left, right, counts, (a, first, enter), (r, b, leave) = matched[0]
-    if len(counts) != 1 or counts[0][1] not in {"2", "3", "4"}:
-        raise ValueError("Could not confirm one explicit repeat count (2–4). Check the brackets.")
+    if len(matched) > 1:
+        if not extended or len(matched) > 6:
+            raise ValueError("Nested or multiple bracketed units require review.")
+        # Preserve stereo and attachment points. Only isolated, non-touching
+        # methylene units qualify for multiple expansions on a single drawing.
+        seen = set()
+        for _, _, _, (a, start, _), (end, b, _) in matched:
+            if start != end or seen.intersection({a, start, b}):
+                raise ValueError("Nested or adjacent repeat groups require review.")
+            seen.update({a, start, b})
+    consumed = set()
+    repeats = []
+    for unit in matched:
+        temp = {}
+        used = _expand_unit(sk, unit, temp, extended)
+        if used & consumed:
+            raise ValueError("A repeat bracket or count cannot serve two units.")
+        consumed.update(used)
+        repeats.append(temp["expanded_repeat"])
+    rec["expanded_repeat"] = repeats[0]
+    if len(repeats) > 1:
+        rec["expanded_repeat"]["additional"] = repeats[1:]
+    return consumed
+
+
+def _expand_unit(sk, unit, rec, extended):
+    left, right, counts, (a, first, enter), (r, b, leave) = unit
+    choices = set("23456789") if extended and first == r else set("234")
+    if len(counts) != 1 or counts[0][1] not in choices:
+        raise ValueError("Could not confirm one safe repeat count. Check the brackets.")
     count = int(counts[0][1])
-    if len({a, first, r, b}) != 4 or any(e.kind != "plain" or e.double for e in [enter, leave]):
+    marked = [(ea, eb, e) for ea, eb, e in [(a, first, enter), (b, r, leave)] if e.kind != "plain"]
+    if (
+        len({a, first, r, b}) != (3 if first == r else 4)
+        or any(e.double for e in [enter, leave])
+        or (
+            marked
+            and not (
+                extended
+                and first == r
+                and len(marked) == 1
+                and marked[0][2].kind in {"wedge", "hash", "bars"}
+                and any(
+                    i == marked[0][0] and j == r and edge is marked[0][2] for i, j, edge in sk.links
+                )
+                and len(sk.nodes[marked[0][0]].edges) in (3, 4)
+            )
+        )
+    ):
         raise ValueError("Repeats must have two separate single-bond crossings.")
+    if marked:
+        rec["exterior_stereobond"] = {
+            "site": marked[0][0],
+            "path": marked[0][2].ids[0],
+            "kind": marked[0][2].kind,
+            "policy": "Keep the original wedge at the outer centre only.",
+        }
     # Remove the two crossings and traverse the complete interior, including
     # branches higher than the tops of the parentheses.
     nodes = sk.nodes
@@ -95,7 +158,7 @@ def expand(sk, brackets, rec):
             continue
         inside.add(i)
         stack.extend(j for j, e in nodes[i].edges if e is not enter and e is not leave)
-    if r not in inside or {a, b} & inside or not 2 <= len(inside) <= 32:
+    if r not in inside or {a, b} & inside or not 1 <= len(inside) <= 32:
         raise ValueError("The bracket does not isolate one connected unit.")
     inner = [(i, j, e) for i, j, e in sk.links if i in inside and j in inside]
     if len(inner) != len(inside) - 1 or any(
@@ -111,7 +174,12 @@ def expand(sk, brackets, rec):
     start = nodes[a].xy
     end = nodes[b].xy
     shift = nodes[r].xy - start
-    if (
+    single = first == r and len(inside) == 1
+    if single and (
+        end[0] - start[0] < 1.24 or abs(end[1] - start[1]) > 0.32 or not 0.21 < abs(shift[1]) < 0.77
+    ):
+        raise ValueError("Single-carbon repeat has ambiguous geometry.")
+    if not single and (
         shift[0] < 0.85
         or abs(shift[1]) > 0.14
         or np.linalg.norm(end - nodes[first].xy - shift) > 0.18
@@ -134,16 +202,22 @@ def expand(sk, brackets, rec):
         for i, j in ids.items():
             x, y = coords[i] + k * shift
             mid = (end[1] + start[1]) / 2
-            nodes[j].xy = np.array(
-                [start[0] + ratio * (x - start[0]), mid + (y - mid) * max(0.74, ratio)]
-            )
+            if single:
+                center = start + (end - start) * (k + 1) / (count + 1)
+                h = (coords[i][1] - mid) * (1 if k % 2 == 0 else -1) * 0.60
+                nodes[j].xy = center + np.array([0.0, h])
+            else:
+                nodes[j].xy = np.array(
+                    [start[0] + ratio * (x - start[0]), mid + (y - mid) * max(0.74, ratio)]
+                )
     links = [z for z in sk.links if z[2] is not leave]
     last = r
     for ids in copies[1:]:
         links.extend((ids[i], ids[j], replace(e)) for i, j, e in inner)
-        links.append((last, ids[first], replace(leave)))
+        # Do not repeat a stereobond when inserting internal methylenes.
+        links.append((last, ids[first], replace(leave if leave.kind == "plain" else enter)))
         last = ids[r]
-    links.append((last, b, leave))
+    links.append((last, b, leave) if leave.kind == "plain" else (b, last, leave))
     for node in nodes:
         node.edges = []
     sk.links = []

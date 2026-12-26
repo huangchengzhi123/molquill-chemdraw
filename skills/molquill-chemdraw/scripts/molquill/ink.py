@@ -34,6 +34,7 @@ class PathMark:
     curved: bool
     width: float
     bow: float = 0.0
+    dashed: bool = False
 
     def __post_init__(self):
         self.lo = self.xy.min(0)
@@ -57,6 +58,8 @@ class Stroke:
     double: str | None = None
     dot: tuple[float, float] | None = None
     pitch: float | None = None
+    obscured_by: int | None = None
+    rear: bool = False
 
     def __post_init__(self):
         self.u = unit(self.b - self.a)
@@ -77,7 +80,7 @@ def _rgb(x):
     return "#" + "".join(f"{round(255 * max(0, min(1, v))):02X}" for v in x)
 
 
-def read_paths(data, page, box, size):
+def read_paths(data, page, box, size, *, insets=None):
     import pdfplumber
 
     out = []
@@ -97,7 +100,21 @@ def read_paths(data, page, box, size):
                 and min(v["bottom"], end[1]) - max(v["top"], start[1]) > 0.1
             )
 
-        if any(overlaps(obj) for obj in p.images):
+        embedded = [obj for obj in p.images if overlaps(obj)]
+        if insets is not None:
+            for obj in embedded:
+                low = np.array([obj["x0"], obj["top"]])
+                high = np.array([obj["x1"], obj["bottom"]])
+                if (
+                    np.any(low < start - 0.1)
+                    or np.any(high > end + 0.1)
+                    or np.prod(high - low) > 0.135 * np.prod(end - start)
+                ):
+                    raise ValueError(
+                        "Large or clipped embedded image. Review raster and vector parts separately."
+                    )
+                insets.append((low - start, high - start))
+        elif embedded:
             raise ValueError(
                 "This crop contains an embedded image. Isolate the vector artwork or use landmarks or optical recognition."
             )
@@ -147,6 +164,7 @@ def read_paths(data, page, box, size):
                     curved,
                     float(v["linewidth"] or 0) if v["stroke"] else 0.0,
                     bow,
+                    bool(v.get("dash") and v["dash"][0]),
                 )
             )
     return out
@@ -218,6 +236,24 @@ def classify(e, width):
     if thin >= 1.58 * width:
         return replace(e, kind="bold")
     return e
+
+
+def full_hatches(marks):
+    """Read either PDF draw order. A shorter suffix cannot replace an
+    otherwise valid full ramp. Do not reverse flat chair/bridge strokes by
+    sorting their nearly equal widths.
+    """
+    forward, used = hatch(marks)
+    backward, others = hatch(marks[::-1])
+    if others <= used and len(forward) == len(backward):
+        return forward, used
+    result = []
+    taken = set()
+    for e in sorted(forward + backward, key=lambda e: -len(e.ids)):
+        if not taken.intersection(e.ids):
+            result.append(e)
+            taken.update(e.ids)
+    return result, taken
 
 
 def hatch(marks):
@@ -323,7 +359,7 @@ def join_gaps(lines, notes):
                     across.append(other.ids[0])
             if len(across) != 1:
                 continue
-            result.append(replace(p, a=a, b=d, ids=p.ids + q.ids))
+            result.append(replace(p, a=a, b=d, ids=p.ids + q.ids, obscured_by=across[0]))
             taken.update([p.ids, q.ids])
             notes.append(f"Review gap between paths {p.ids[0]} and {q.ids[0]} behind {across[0]}.")
             break
@@ -411,9 +447,26 @@ def merge_orders(lines):
             v = perp(r.u)
             dx = s.mid - r.mid
             delta = abs(dx @ v)
-            if not 0.093 < delta < 0.315 or abs(dx @ r.u) > 0.165:
+            offset = abs(dx @ r.u)
+            anchored = (
+                {r.kind, s.kind} == {"bold", "plain"}
+                and 0.165 < offset < 0.214
+                and abs(offset - abs(r.length - s.length) * 0.5) < 0.037
+                and (r.length > s.length) == (r.kind == "bold")
+                and 0.16 < delta < 0.297
+            )
+            if not 0.093 < delta < 0.315 or offset > 0.165 and not anchored:
                 continue
-            if min(r.length, s.length) < 0.295 or abs(r.length - s.length) > 0.45:
+            # Two explicit element labels can leave just the middle quarter
+            # of a double bond visible (especially P=O). Insist on a
+            # coextensive pair of plain strokes with normal spacing.
+            short_centered = (
+                min(r.length, s.length) >= 0.20 and max(r.length, s.length) < 0.33
+                and r.kind == s.kind == 'plain' and abs(r.u @ s.u) > 0.999
+                and 0.13 < delta < 0.225 and offset < 0.032
+                and abs(r.length - s.length) < 0.04
+            )
+            if (min(r.length, s.length) < 0.295 and not short_centered) or abs(r.length - s.length) > 0.45:
                 continue
             pairs.append((abs(delta - 0.18) + abs(dx @ r.u) * 0.3, i, j))
     out = []

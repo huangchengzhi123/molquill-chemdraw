@@ -29,13 +29,14 @@ class Evidence(Spec):
     position: int = Field(ge=1, le=48)
     source: str = Field(min_length=1, max_length=512)
     formula: str | None = Field(None, min_length=1, max_length=160)
+    smiles: str | None = Field(None, min_length=1, max_length=4096)
     ion: Literal["M", "[M]+", "[M+H]+", "[M+Na]+", "[M+K]+", "[M+NH4]+", "[M-H]-"] = "M"
     inchikey: str | None = Field(None, pattern=r"^[A-Z]{14}-[A-Z]{10}-[A-Z]$")
 
     @model_validator(mode="after")
     def consistent(self):
-        if not self.source.strip() or not (self.formula or self.inchikey):
-            raise ValueError("Supply a specific source and formula or InChIKey")
+        if not self.source.strip() or not (self.formula or self.inchikey or self.smiles):
+            raise ValueError("Supply a specific source and formula, isomeric SMILES or InChIKey")
         if self.formula is None and self.ion != "M":
             raise ValueError("Ion requires a reported formula")
         if self.formula is not None:
@@ -103,6 +104,12 @@ def crosscheck(folder: Path, refs: References):
                 formula_match=atoms == _composition(e.formula),
             )
             checks.append(r["formula_match"])
+        if e.smiles:
+            from .chemistry import canonical
+            from .stereocheck import difference
+
+            r["structure_check"] = difference(e.smiles, canonical(mol))
+            checks.append(r["structure_check"]["exact"])
         if e.inchikey:
             key = Chem.MolToInchiKey(mol)
             if not key:
@@ -120,6 +127,10 @@ def crosscheck(folder: Path, refs: References):
         "molecule_count": len(mols),
         "positions_checked": len({r["position"] for r in rows}),
         "discrepant_positions": problems,
+        "stereo_graph_positions_checked": len(
+            {r["position"] for r in rows if r.get("structure_check")}
+        ),
+        "unchecked_positions": sorted(set(range(1, len(mols) + 1)) - {r["position"] for r in rows}),
         "comparisons": rows,
-        "warning": "Checks only supplied values. Formula does not certify connectivity, stereochemistry or identity. Check each source and any disagreements. No graphs changed.",
+        "warning": "Checks only supplied evidence. Use independently verified isomeric SMILES for connectivity, tetrahedra and E/Z. Review unspecified stereochemistry, racemates, mixtures, axial chirality and reference provenance. No graphs changed.",
     }

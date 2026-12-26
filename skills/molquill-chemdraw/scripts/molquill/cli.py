@@ -86,7 +86,11 @@ def parser():
             default=None if action in {"replicate", "trace", "annotate"} else [0, 0, 1, 1],
             help="Fractions from upper left, e.g. 0.10 0.20 0.70 0.50",
         )
-        cmd.add_argument("--dpi", type=int, default=240 if action == "scan" else 480)
+        cmd.add_argument(
+            "--dpi",
+            type=int,
+            default=240 if action == "scan" else None if action == "replicate" else 480,
+        )
         if action == "annotate":
             cmd.add_argument(
                 "--map", type=Path, required=True, help="Blueprint with reviewed molecule boxes"
@@ -115,7 +119,20 @@ def parser():
             )
             if action == "trace":
                 continue
-            cmd.add_argument(
+            strategy = cmd.add_mutually_exclusive_group()
+            strategy.add_argument(
+                "--auto",
+                action="store_true",
+                help="Detect molecules from outlined PDF paths or a bitmap scheme, without a map.",
+            )
+            caption = cmd.add_mutually_exclusive_group()
+            caption.add_argument(
+                "--figure", type=int, help="Locate Fig. or Figure in a PDF. Implies --auto."
+            )
+            caption.add_argument(
+                "--scheme", type=int, help="Locate a numbered scheme in the PDF. Implies --auto."
+            )
+            strategy.add_argument(
                 "--vector",
                 action="store_true",
                 help="Read outlined chemical paths and labels in a vector PDF. Review required.",
@@ -142,7 +159,7 @@ def parser():
     check.add_argument("folder", type=Path)
     crosscheck = commands.add_parser(
         "crosscheck",
-        help="Check independent formulas, selected ions or InChIKeys against a drawing",
+        help="Check independent formulas, ions, InChIKeys or isomeric SMILES against a drawing",
     )
     crosscheck.add_argument("folder", type=Path)
     crosscheck.add_argument("--against", type=Path, required=True)
@@ -158,6 +175,7 @@ def parser():
     notation.add_argument("folder", type=Path)
     notation.add_argument("--out", type=Path, required=True)
     notation.add_argument("--pixels", type=int, default=2400)
+    notation.add_argument("--engine", choices=["auto", "native", "portable"], default="auto")
     audit = commands.add_parser(
         "audit",
         help="Compare molecular identities in a separate edited file against a drawing spec",
@@ -303,6 +321,16 @@ def execute(args):
             )
         if args.command == "trace":
             return trace(args.input, args.out, recipe, page=args.page, box=args.box, dpi=args.dpi)
+        if args.auto or args.scheme is not None or args.figure is not None:
+            if args.map or recipe.molecules != [Region()] or args.vector:
+                raise ValueError("Automatic schemes do not accept manual maps or structural hints")
+            recipe = Blueprint(
+                molecules=[Region()],
+                method="auto",
+                detect_regions=True,
+                scheme=args.scheme,
+                figure=args.figure,
+            )
         if args.vector:
             auto = not args.map and recipe.molecules == [Region()]
             recipe = Blueprint.model_validate(
@@ -318,7 +346,7 @@ def execute(args):
             recipe,
             page=args.page,
             box=args.box,
-            dpi=args.dpi,
+            dpi=args.dpi if args.dpi is not None else (720 if recipe.method == "auto" else 480),
             engine=args.engine,
             resolution=args.pixels,
             tolerance=args.tolerance,
@@ -353,7 +381,7 @@ def execute(args):
     if args.command == "notation":
         from .notation import companion
 
-        return companion(args.folder, args.out, args.pixels)
+        return companion(args.folder, args.out, args.pixels, engine=args.engine)
     if args.command == "audit":
         from .readers import compare_file
 

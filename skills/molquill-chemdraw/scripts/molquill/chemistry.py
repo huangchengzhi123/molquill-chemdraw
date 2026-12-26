@@ -12,6 +12,7 @@ from rdkit import Chem, rdBase
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
 from .abbreviations import Group, groups
+from .alkenes import check_directions, checked_smiles
 from .schema import Figure, Item
 
 MAX_ATOMS = 240
@@ -55,11 +56,12 @@ def parse_smiles(smiles: str, *, keep_hydrogens=False) -> Chem.Mol:
         atom.GetChiralTag() != Chem.ChiralType.CHI_UNSPECIFIED for atom in mol.GetAtoms()
     ):
         raise ValueError("An explicit stereocentre was lost while parsing. Check SMILES chirality.")
+    check_directions(smiles, mol)
     return mol
 
 
 def canonical(mol: Chem.Mol) -> str:
-    return Chem.MolToSmiles(Chem.RemoveHs(mol), canonical=True, isomericSmiles=True)
+    return checked_smiles(mol)
 
 
 def unspecified(mol: Chem.Mol) -> list[str]:
@@ -107,6 +109,59 @@ def allene_center(atom):
     )
 
 
+def equivalent_methyl(mol, centre, other):
+    """True only for a plain quaternary carbon with two ordinary methyl branches."""
+    atom = mol.GetAtomWithIdx(centre)
+    if (
+        atom.GetAtomicNum() != 6
+        or atom.GetFormalCharge()
+        or atom.GetDegree() != 4
+        or int(atom.GetChiralTag())
+        or any(b.GetBondType() != Chem.BondType.SINGLE for b in atom.GetBonds())
+    ):
+        return False
+    methyl = [
+        n.GetIdx()
+        for n in atom.GetNeighbors()
+        if n.GetDegree() == 1
+        and n.GetAtomicNum() == 6
+        and not n.GetIsotope()
+        and not n.GetFormalCharge()
+        and n.GetTotalNumHs() == 3
+    ]
+    return len(methyl) == 2 and other in methyl
+
+
+def equivalent_ligand(mol, centre, other):
+    """A unique identical pair of pendant groups has no tetrahedral parity.
+
+    Restrict the extra case to disjoint ligands outside the ring. Include
+    isotopes and assigned stereochemistry in symmetry ranks.
+    """
+    if equivalent_methyl(mol, centre, other):
+        return True
+    a = mol.GetAtomWithIdx(centre)
+    if (
+        a.GetAtomicNum() != 6
+        or a.GetFormalCharge()
+        or a.GetDegree() != 4
+        or int(a.GetChiralTag())
+        or any(b.GetBondType() != Chem.BondType.SINGLE for b in a.GetBonds())
+    ):
+        return False
+    around = [b.GetOtherAtomIdx(centre) for b in a.GetBonds() if not b.IsInRing()]
+    if (
+        len(around) != 2
+        or other not in around
+        or any(mol.GetAtomWithIdx(i).GetDegree() == 1 for i in around)
+    ):
+        return False
+    ranks = Chem.CanonicalRankAtoms(
+        mol, breakTies=False, includeChirality=True, includeIsotopes=True
+    )
+    return ranks[around[0]] == ranks[around[1]]
+
+
 def allene_terminal(mol, index):
     carbon = mol.GetAtomWithIdx(index)
     if carbon.GetAtomicNum() != 6 or carbon.GetDegree() != 3:
@@ -135,6 +190,17 @@ def imine_at(bond):
     return hits[0] if len(hits) == 1 else None
 
 
+def secondary_radical(a):
+    return (
+        a.GetAtomicNum() == 6
+        and a.GetNumRadicalElectrons() == 1
+        and not a.GetFormalCharge()
+        and a.GetDegree() == 2
+        and a.GetTotalNumHs() == 1
+        and all(b.GetBondType() == Chem.BondType.SINGLE for b in a.GetBonds())
+    )
+
+
 def check_scope(mol: Chem.Mol) -> None:
     if not (0 < mol.GetNumAtoms() <= MAX_ATOMS):
         raise ValueError(f"Expected 1–{MAX_ATOMS} atoms per item")
@@ -146,6 +212,7 @@ def check_scope(mol: Chem.Mol) -> None:
         )
     if any(
         a.GetNumRadicalElectrons()
+        and not secondary_radical(a)
         and not (
             a.GetDegree() == 0
             and a.GetFormalCharge() > 0
@@ -255,7 +322,9 @@ def resolve(item: Item) -> Entry:
     check_scope(mol)
     mol.SetIntProp("_MolFileChiralFlag", 1)
     entry = Entry(item, mol, source, CalcMolFormula(mol, True, False), expected=canonical(mol))
-    entry.groups = groups(mol, item.abbreviate, item.abbreviation_sites, item.left_abbreviations)
+    entry.groups = groups(
+        mol, item.abbreviate, item.abbreviation_sites, item.left_abbreviations, item.numbered_ethers
+    )
     if item.molblock and "V2000" in item.molblock and "@" in entry.expected:
         flags = [line[12:15].strip() for line in item.molblock.splitlines() if "V2000" in line]
         if flags != ["1"]:
@@ -263,7 +332,11 @@ def resolve(item: Item) -> Entry:
                 "Chiral MOL lacks its absolute flag. Confirm absolute configuration "
                 "with isomeric SMILES or a reviewed absolute MOL."
             )
-    if any(a.GetNumRadicalElectrons() for a in mol.GetAtoms()):
+    if any(secondary_radical(a) for a in mol.GetAtoms()):
+        entry.warnings.append(
+            "Secondary carbon radical. Review unpaired-electron placement and spin."
+        )
+    if any(a.GetNumRadicalElectrons() and not secondary_radical(a) for a in mol.GetAtoms()):
         entry.warnings.append(
             "Free metal ion shown by charge only. No spin or coordination inferred."
         )

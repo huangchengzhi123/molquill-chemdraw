@@ -40,6 +40,11 @@ class Item(Spec):
     abbreviation_sites: dict[OneLine, list[Annotated[int, Field(ge=0, le=239)]]] = Field(
         default_factory=dict, max_length=16
     )
+    numbered_ethers: dict[OneLine, Annotated[int, Field(ge=1, le=9)]] = Field(
+        default_factory=dict,
+        max_length=9,
+        description="Display a verified oxygen-linked group as OR with a numbered legend",
+    )
     left_abbreviations: list[Annotated[int, Field(ge=0, le=239)]] = Field(
         default_factory=list,
         max_length=120,
@@ -64,6 +69,18 @@ class Item(Spec):
             raise ValueError("keep_hydrogens requires SMILES")
         if set(self.abbreviation_sites) - set(self.abbreviate):
             raise ValueError("Specify abbreviate before choosing abbreviation sites")
+        if self.numbered_ethers:
+            from .abbreviations import LEFT_FORMS
+
+            if any(
+                k not in self.abbreviate
+                or not k.startswith("O")
+                or not LEFT_FORMS.get(k, "").endswith("O")
+                for k in self.numbered_ethers
+            ) or len(set(self.numbered_ethers.values())) != len(self.numbered_ethers):
+                raise ValueError(
+                    "Use distinct R numbers with exact, reversible O-linked abbreviations"
+                )
         if self.left_abbreviations and not self.abbreviate:
             raise ValueError("A left-facing label needs an abbreviation")
         if self.formula and (self.highlight or self.rotate or self.abbreviate):
@@ -95,6 +112,15 @@ class BondInk(Spec):
         default=None,
         description="Visual only, from an allene terminal carbon to a substituent. Does not assert absolute axial chirality.",
     )
+    equivalent_projection: Literal["wedge", "hash"] | None = Field(
+        default=None,
+        description="Paired display marks on equivalent ligands. No tetrahedral assignment.",
+    )
+
+    @property
+    def projection(self):
+        return self.allene_projection or self.equivalent_projection
+
     double_position: Literal["left", "right", "center"] | None = None
 
 
@@ -146,6 +172,7 @@ class Vector(Spec):
         le=300,
         description="Signed degrees. A positive sweep from left to right bows down.",
     )
+    dashed: bool = Field(default=False, description="Use a dashed frame.")
     corner_radius: float | None = Field(default=None, ge=0.0, le=200)
     color: HexColor = "#000000"
     head_length: float | None = Field(default=None, ge=0.25, le=50)
@@ -167,6 +194,8 @@ class Vector(Spec):
             raise ValueError("Specify both molecular sides of a reaction arrow, or neither")
         if self.kind == "frame" and any(a >= b for a, b in zip(self.start, self.end, strict=True)):
             raise ValueError("Supply the upper left and lower right corners of a frame")
+        if self.dashed and self.kind != "frame":
+            raise ValueError("Only frames support dashed outlines")
         if self.kind != "frame" and self.corner_radius is not None:
             raise ValueError("corner_radius requires a frame")
         if self.start == self.end:
@@ -189,7 +218,7 @@ class Canvas(Spec):
     font_name: Literal["Arial", "Helvetica", "Times New Roman", "Calibri", "Verdana"] = "Arial"
     poses: list[Pose] = Field(min_length=1, max_length=48)
     captions: list[Caption] = Field(default_factory=list, max_length=200)
-    lines: list[Vector] = Field(default_factory=list, max_length=120)
+    lines: list[Vector] = Field(default_factory=list, max_length=320)
 
 
 class Step(Spec):

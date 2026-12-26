@@ -1,4 +1,4 @@
-"""Native-only companion for expanded repeats. The main drawing always stays explicit."""
+"""Bracketed companion for expanded repeats. The main drawing always stays explicit."""
 
 import json
 import tempfile
@@ -33,7 +33,7 @@ def _coordinates(evidence, full):
         if not rep:
             continue
         nt = rep.get("notation")
-        if not nt or rep["count"] not in (2, 3, 4):
+        if not nt:
             raise ValueError("No verified bracket template for this repeat")
         item = Item.model_validate(nt["item"])
         pose = Pose.model_validate(nt["pose_in_bonds"])
@@ -42,19 +42,25 @@ def _coordinates(evidence, full):
         short.canvas.poses[j] = pose
         short.molecules[j] = item
         points = [pose.points[i] for i in nt["atom_indices"]]
-        brackets = [
-            (x * c.bond + offset[0], y * c.bond + offset[1], v * c.bond + offset[1])
-            for x, y, v in rep["brackets"]
-        ]
-        specs[j] = {
-            "points": points,
-            "brackets": brackets,
-            "repeat": rep,
-            "expanded": [
-                (np.asarray(v["xy"]) * c.bond + offset).tolist()
-                for v in record["trace"]["vertices"]
-            ],
-        }
+        for k, unit in enumerate([rep, *rep.get("additional", [])]):
+            if unit["count"] not in range(2, 10) or (
+                unit["count"] > 4 and len(unit["original_vertices"]) != 1
+            ):
+                raise ValueError("No verified bracket template for this repeat")
+            brackets = [
+                (x * c.bond + offset[0], y * c.bond + offset[1], v * c.bond + offset[1])
+                for x, y, v in unit["brackets"]
+            ]
+            specs[(j, k)] = {
+                "points": points,
+                "brackets": brackets,
+                "origin": offset,
+                "repeat": unit,
+                "expanded": [
+                    (np.asarray(v["xy"]) * c.bond + offset).tolist()
+                    for v in record["trace"]["vertices"]
+                ],
+            }
     if not specs:
         raise ValueError("This replica contains no supported expanded repeats.")
     return Figure.model_validate(short.model_dump()), specs
@@ -84,7 +90,8 @@ def _bracket(data, specs, width):
     root = load_xml(data)
     page = root.find("page")
     uid = _ids(root)
-    for j, spec in specs.items():
+    for key, spec in specs.items():
+        j = key[0] if isinstance(key, tuple) else key
         frag = page.findall("fragment")[j]
         ids, sides = _locate(frag, spec)
         rep = spec["repeat"]
@@ -130,7 +137,8 @@ def _check_groups(data, specs, expected):
     groups = page.findall("bracketedgroup")
     if len(groups) != len(specs):
         raise Mismatch("Changed bracket group count")
-    for j, spec in specs.items():
+    for key, spec in specs.items():
+        j = key[0] if isinstance(key, tuple) else key
         frag = page.findall("fragment")[j]
         rep = spec["repeat"]
         ids, sides = _locate(frag, spec)
@@ -203,7 +211,52 @@ def _check_groups(data, specs, expected):
     return len(specs)
 
 
-def companion(folder: Path, out: Path, pixels=2400):
+def _preview(page, specs):
+    """Draw only the printed bracket and count over the short, editable layout."""
+    root = ET.fromstring(preview.portable(page))
+    for spec in specs.values():
+        repeat = spec["repeat"]
+        for k, (x, y, v) in enumerate(spec["brackets"]):
+            dy = v - y
+            bow = repeat.get("bows", [0, 0])[k] * page.theme.bond
+            if abs(bow) < 0.015 * abs(dy):
+                bow = (-1 if k == 0 else 1) * 0.128 * dy
+            ET.SubElement(
+                root,
+                "path",
+                d=f"M{x} {y} Q{x + 2 * bow} {(y + v) * 0.5} {x} {v}",
+                fill="none",
+                stroke="#000000",
+                **{"stroke-width": str(page.theme.width)},
+            )
+            if k:
+                if "number_box" in repeat:
+                    rect = np.array(repeat["number_box"]) * page.theme.bond + np.tile(
+                        spec["origin"], 2
+                    )
+                    cx = (rect[0] + rect[2]) * 0.5
+                    base = rect[3]
+                    fs = (rect[3] - rect[1]) / 0.716
+                else:
+                    cx = x + 0.29 * page.theme.bond
+                    base = v + 0.15 * page.theme.bond
+                    fs = page.theme.font * 0.74
+                ET.SubElement(
+                    root,
+                    "text",
+                    x=str(cx),
+                    y=str(base),
+                    fill="#000000",
+                    **{
+                        "text-anchor": "middle",
+                        "font-size": str(fs),
+                        "font-family": "Arial, Liberation Sans, sans-serif",
+                    },
+                ).text = str(repeat["count"])
+    return preview.trim_canvas(ET.tostring(root, encoding="utf-8"), page)
+
+
+def companion(folder: Path, out: Path, pixels=2400, *, engine="auto"):
     if not 480 <= pixels <= 4800:
         raise ValueError("pixels must be 480–4800")
     if out.exists() or out.is_symlink():
@@ -217,7 +270,28 @@ def companion(folder: Path, out: Path, pixels=2400):
     entries, page, xml, _ = plan(short)
     doc = _bracket(xml, specs, full.canvas.stroke)
     _check_groups(doc, specs, expected)
+    if engine not in ("auto", "portable", "native"):
+        raise ValueError("Unknown rendering engine")
     files = {"notation.cdxml": doc}
+    if engine == "portable" or engine == "auto" and not native.availability()[0]:
+        report = dict(
+            engine="portable",
+            repeat_groups_verified=len(specs),
+            reexpanded_isomeric_smiles_match=True,
+        )
+        files["notation.svg"] = _preview(page, specs)
+    else:
+        report = _desktop(files, entries, page, doc, specs, expected)
+    report["warning"] = (
+        "Bracketed notation only. Software ignoring repeat groups reads a shorter molecule. "
+        "MOL conversions of unsaturated repeats can reverse E/Z if copies overlap. "
+        "Use exchange on the explicit drawing for SDF. Do not export from the notation version."
+    )
+    files["notation.png"] = preview.raster(files["notation.svg"], pixels)[0]
+    return _save_companion(files, report, out)
+
+
+def _desktop(files, entries, page, doc, specs, expected):
     with tempfile.TemporaryDirectory(prefix="mq-") as temp:
         stage = Path(temp)
         (stage / "figure.cdxml").write_bytes(doc)
@@ -230,14 +304,13 @@ def companion(folder: Path, out: Path, pixels=2400):
         reopened = (stage / "reopened.cdxml").read_bytes()
         report["repeat_groups_verified"] = _check_groups(reopened, specs, expected)
         report["reexpanded_isomeric_smiles_match"] = True
-        report["warning"] = (
-            "Bracketed notation only. Software ignoring repeat groups reads a shorter molecule. "
-            "MOL conversions of unsaturated repeats can reverse E/Z if copies overlap. "
-            "Use exchange on the explicit drawing for SDF. Do not export from the notation version."
-        )
+        report["engine"] = "native"
         files["notation.cdx"] = (stage / "figure.cdx").read_bytes()
         files["notation.svg"] = preview.native((stage / "export.svg").read_bytes(), page)
-        files["notation.png"] = preview.raster(files["notation.svg"], pixels)[0]
+        return report
+
+
+def _save_companion(files, report, out):
     report["sha256"] = {k: _digest(v) for k, v in files.items()}
     files["notation-report.json"] = json_bytes(report)
     out.mkdir(exist_ok=False, parents=True)
@@ -246,7 +319,8 @@ def companion(folder: Path, out: Path, pixels=2400):
             f.write(data)
     return {
         "ok": True,
-        "repeat_groups_verified": len(specs),
+        "repeat_groups_verified": report["repeat_groups_verified"],
+        "engine": report["engine"],
         "reexpanded_isomeric_smiles_match": True,
         "path": str(out.resolve()),
         "files": list(files),

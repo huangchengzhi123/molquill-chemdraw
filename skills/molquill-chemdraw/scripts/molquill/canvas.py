@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 from rdkit import Chem
 
-from .chemistry import Entry, allene_center, allene_terminal, imine_at
+from .chemistry import Entry, allene_center, allene_terminal, equivalent_ligand, imine_at
 from .geometry import _edges, _quality
 from .layout import THEMES, Page, Shape, Structure
 from .schema import Figure
@@ -134,7 +134,7 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
                 if (
                     tint.bold
                     or tint.double_position
-                    or tint.allene_projection
+                    or tint.projection
                     or bond.HasProp("_mqWedgeFrom")
                     or bond.GetBondType() != Chem.BondType.SINGLE
                     or (
@@ -155,6 +155,16 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
                     if unassigned_imine
                     else "Wavy bond preserves the unspecified configuration at a potential stereocentre."
                 )
+            if tint.equivalent_projection:
+                a, b = tint.atoms
+                if (
+                    tint.allene_projection
+                    or tint.bold
+                    or tint.double_position
+                    or bond.HasProp("_mqWedgeFrom")
+                    or not equivalent_ligand(mol, a, b)
+                ):
+                    raise ValueError("Projection marks require equivalent pendant groups")
             if tint.allene_projection:
                 if (
                     tint.bold
@@ -170,6 +180,17 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
                 if msg not in entry.warnings:
                     entry.warnings.append(msg)
             entry.bond_ink[bond.GetIdx()] = tint
+        for mark in entry.bond_ink.values():
+            if mark.equivalent_projection:
+                kinds = [
+                    m.equivalent_projection
+                    for m in entry.bond_ink.values()
+                    if m.atoms[0] == mark.atoms[0] and m.equivalent_projection
+                ]
+                if sorted(kinds) != ["hash", "wedge"]:
+                    raise ValueError(
+                        "Equivalent ligand marks must form one wedge and one hash pair"
+                    )
         entry.geometry = {"layout": "source-canvas", **metrics}
         page.graphs.append(Structure(entry, *centre, f"m{i}"))
     for label in c.captions:
@@ -193,6 +214,7 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
                 line.line_width,
                 line.corner_radius,
                 line.sweep,
+                line.dashed,
             )
         )
         if line.reactants:

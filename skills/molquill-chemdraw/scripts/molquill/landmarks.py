@@ -48,7 +48,53 @@ def _runs(truth):
     ]
 
 
-def _measure_pair(gray, a, b, scale):
+def _isolate_ridge(r, t, a, b, report):
+    """Measure the continuous central strip only. A second nearby bond
+    can otherwise widen the profile or reverse its apparent taper."""
+    inside = r > 0.397
+    side = np.arange(inside.shape[1])
+    centre = inside.shape[1] // 2
+    anchor = np.argmin(np.where(inside, abs(side - centre), 100), axis=1)[:, None]
+    left = np.max(np.where((side < anchor) & ~inside, side, -1), axis=1)
+    right = np.min(np.where((side > anchor) & ~inside, side, len(side)), axis=1)
+    widths = np.where(abs(anchor[:, 0] - centre) <= 4, (right - left - 1) * 0.01, 0)
+    terminal = {"H", "Br", "Cl", "F", "I", "Me", "Et"}
+    if a.spelling in ("OH", "HO") or b.spelling in ("OH", "HO"):
+        terminal.add("O")
+    if a.label in terminal and b.label == "C" or b.label in terminal and a.label == "C":
+        rev = a.label in terminal
+        w = widths[::-1] if rev else widths
+        # Exclude the junction and stop before the broad end is
+        # clipped by the gap at the printed atom.
+        start = int(0.21 * len(w))
+        end = np.flatnonzero(w[start:] <= 0.078)
+        stop = min(len(w) - 2, start + int(end[0]) - 2 if len(end) else len(w) - 2)
+        valid = w[start:stop]
+        if len(valid) >= 0.39 * len(w):
+            x = np.arange(len(valid))
+            fit = np.polyfit(x, valid, 1)
+            if (
+                np.median(valid[-5:]) > 0.138
+                and fit[0] * len(valid) > 0.023
+                and np.median(abs(np.polyval(fit, x) - valid)) < 0.013
+                and np.ptp(valid) < 0.153
+            ):
+                report["isolated_taper"] = round(float(fit[0] * len(valid)), 4)
+                return "wedge", rev, report
+    if a.label == b.label == "C":
+        core = widths[9:-9]
+        if (
+            np.quantile(core, 0.95) < 0.109
+            and np.quantile(core, 0.06) > 0.027
+            and np.std(core) < 0.013
+            and np.mean(r[9:-9].sum(1) * 0.01 - core) > 0.018
+        ):
+            report["isolated_ridge"] = round(float(np.median(core)), 4)
+            return "single", False, report
+    return None
+
+
+def _measure_pair(gray, a, b, scale, *, raster=False):
     """Inspect parallel profiles, continuity, taper and regular transverse dashes."""
     import cv2
 
@@ -116,20 +162,87 @@ def _measure_pair(gray, a, b, scale):
             if abs(sizes[-1] - sizes[0]) < 0.022:
                 report["review"] = "uncertain hatch direction"
             return "hash", rev, report
+    if raster and 0.60 < fill < 0.90 and (a.label == "C") != (b.label == "C") and len(bars) == 1:
+        # A printed label can shorten a solid wedge so that the broad
+        # end lies *before* the fixed sampling window. Fit the visible
+        # part, excluding the junction and the tip at the glyph.
+        reverse = a.label != "C"
+        profile = r[:, 10:53].sum(1) * 0.01
+        if reverse:
+            profile = profile[::-1]
+        seen = dark[::-1] if reverse else dark
+        last = int((len(seen) - bars[0][0] if reverse else bars[0][1]) - 1)
+        if seen[: last + 1].all() and 39 <= last <= 60:
+            y = profile[5 : last - 4]
+            x = np.arange(len(y))
+            line = np.polyfit(x, y, 1)
+            change = line[0] * (len(y) - 1)
+            if (
+                0.043 < y[0] < 0.148
+                and 0.143 < y[-1] < 0.30
+                and change > 0.054
+                and np.std(y - np.polyval(line, x)) < 0.013
+                and np.ptp(y) < 0.24
+            ):
+                report["short_taper"] = round(float(change), 4)
+                return "wedge", reverse, report
+    if raster and 0.685 < fill < 0.79 and max(left, right) > 0.108 and len(bars) == 1:
+        ridge = _isolate_ridge(r, t, a, b, report)
+        if ridge is not None and ridge[0] == "wedge":
+            return ridge
     if fill < 0.79:
         return None, False, report
     if len(peaks) == 3 and min(np.diff(peaks)) > 0.075 and abs(peaks[1]) < 0.053:
         return "triple", False, report
+    if (
+        raster
+        and len(peaks) == 2
+        and 0.275 <= peaks[1] - peaks[0] < 0.318
+        and abs(sum(peaks)) < 0.045
+        and density[len(off) // 2] < 0.115
+        and (a.spelling in ("O", "S") or b.spelling in ("O", "S"))
+    ):
+        report["wide_pair"] = True
+        return "double", False, report
     if len(peaks) == 2 and 0.105 < peaks[1] - peaks[0] < 0.275:
         side = "double"
         if min(map(abs, peaks)) < 0.056 and max(map(abs, peaks)) > 0.13:
             side = "double-left" if sum(peaks) > 0 else "double-right"
         return side, False, report
-    if variation > 0.029 and np.ptp(centers) > 0.087 and np.max(mass) < 0.20:
+    oscillating = variation > 0.029 and np.ptp(centers) > 0.087 and np.max(mass) < 0.20
+    if raster:
+        # A skewed endpoint or neighbouring digit may move the centroid
+        # monotonically. A wave must change sides several times.
+        residual = centers - np.polyval(np.polyfit(t, centers, 1), t)
+        extrema = residual[abs(residual) > 0.024]
+        oscillating = (
+            np.std(residual) > 0.025
+            and np.max(mass) < 0.217
+            and np.count_nonzero(np.diff(np.sign(extrema))) >= 3
+        )
+    if oscillating:
         report["review"] = "possible wavy bond"
         return "wavy", False, report
+    if raster and max(left, right) > 0.111 and fill > 0.79:
+        ridge = _isolate_ridge(r, t, a, b, report)
+        if ridge is not None:
+            return ridge
     if max(left, right) > 0.13 and taper > 0.025 and max(left, right) > min(left, right) * 1.19:
         return "wedge", left > right, report
+    if raster and min(left, right) > 0.097 and max(left, right) > 0.122:
+        # Explicitly printed H and OH shorten the available wedge. Use
+        # more of its width and length, but require a reproducible taper.
+        cross = r[:, 10:53].sum(1) * 0.01
+        head, tail = np.median(cross[4:15]), np.median(cross[-15:-4])
+        trend = float(np.polyfit(t[4:-4], cross[4:-4], 1)[0])
+        if (
+            max(head, tail) > 0.154
+            and abs(head - tail) > 0.031
+            and abs(trend) > 0.062
+            and trend * (tail - head) > 0
+        ):
+            report["profile_taper"] = round(trend, 4)
+            return "wedge", bool(trend < 0), report
     if min(left, right) > 0.132:
         report["review"] = "broad solid stroke"
         return "bold", False, report

@@ -9,7 +9,11 @@ from .schema import Caption, Vector
 
 
 def arrows(marks, dims, bond):
-    shafts = [e for m in marks if (e := outline(m)) and e.length > 1.0 * bond]
+    shafts = [
+        e
+        for m in marks
+        if (e := outline(m)) and e.length > (0.62 if len(m.xy) == 9 else 1.0) * bond
+    ]
     result = []
     for m in marks:
         if len(m.xy) != 4 or m.color == "#FFFFFF":
@@ -47,6 +51,83 @@ def arrows(marks, dims, bond):
     seen = {i for _, ids in result for i in ids}
     result.extend(_correlations([m for m in marks if m.idx not in seen], dims, bond))
     return sorted(result, key=lambda x: (x[0].start[1], x[0].start[0]))
+
+
+def elbow_arrows(marks, dims, bond, occupied):
+    """Collect connected right-angle turns under a short terminal shaft."""
+    strokes = []
+    for p in marks:
+        if p.idx in occupied or p.curved or len(p.xy) > 9:
+            continue
+        e = outline(p)
+        if (
+            e
+            and 0.27 * bond < e.length < 33 * bond
+            and 0.016 * bond < min(e.w0, e.w1)
+            and max(e.w0, e.w1) < 0.094 * bond
+            and min(abs(e.u)) < 0.082
+        ):
+            strokes.append(e)
+    for p in marks:
+        if p.idx in occupied or len(p.xy) != 4:
+            continue
+        tip, wing, notch, right = p.xy
+        axis = tip - (wing + right) / 2
+        u = unit(axis)
+        size = norm(axis)
+        width = norm(wing - right) / 2
+        if not (
+            0.24 * bond < size < 0.94 * bond
+            and 0.105 * size < width < 0.48 * size
+            and abs(u @ (wing - right)) < 0.052 * size
+            and 0.52 * size < (tip - notch) @ u < 1.05 * size
+            and abs((tip - notch) @ perp(u)) < 0.075 * size
+        ):
+            continue
+        chain = []
+        pos = notch
+        for _ in range(4):
+            options = []
+            for e in strokes:
+                if (
+                    e.ids[0] == p.idx
+                    or e.color != p.color
+                    or e.ids[0] in occupied
+                    or any(h.ids == e.ids for _, _, h in chain)
+                ):
+                    continue
+                for a, b in [(e.a, e.b), (e.b, e.a)]:
+                    if norm(b - pos) > 0.056 * bond:
+                        continue
+                    if not chain:
+                        if unit(b - a) @ u < 0.997:
+                            continue
+                    elif abs(unit(b - a) @ chain[-1][2].u) > 0.095:
+                        continue
+                    options.append((a, b, e))
+            if len(options) != 1:
+                break
+            chain.append(options[0])
+            pos = options[0][0]
+        if len(chain) not in (2, 3) or max(e.length for _, _, e in chain) < 1.5 * bond:
+            continue
+        for j, (a, b, e) in enumerate(chain):
+            style = dict(kind="rule")
+            if not j:
+                b = tip
+                style = dict(
+                    kind="forward", head_length=round(size, 4), head_halfwidth=round(width, 4)
+                )
+            yield (
+                Vector(
+                    start=(a / dims).round(7).tolist(),
+                    end=(b / dims).round(7).tolist(),
+                    color=p.color,
+                    line_width=round((e.w0 + e.w1) / 2, 4),
+                    **style,
+                ),
+                {e.ids[0]} if j else {p.idx, e.ids[0]},
+            )
 
 
 def _correlations(marks, dims, bond):
@@ -153,6 +234,91 @@ def subset(marks, region, dims):
         if in_box(xy, region.box) and not any(in_box(xy, r) for r in region.exclude):
             result.append(p)
     return result
+
+
+def illustrative_marks(marks, dims, bond):
+    """Large square brackets and coloured dashed relationships, without graph edges."""
+    strokes = []
+
+    def draw(p, a, b, w):
+        strokes.append(
+            (
+                Vector(
+                    kind="rule",
+                    start=(a / dims).round(7).tolist(),
+                    end=(b / dims).round(7).tolist(),
+                    line_width=round(float(w), 4),
+                    color=p.color,
+                ),
+                {p.idx},
+            )
+        )
+
+    sides = []
+    for p in marks:
+        if p.curved or not 0.05 <= p.width <= 9 or len(p.xy) != 4 or p.ext[1] < 3.25 * bond:
+            continue
+        if not 0.12 * bond < p.ext[0] < 0.77 * bond:
+            continue
+        a, b, c, d = p.xy
+        if (
+            max(abs(b[0] - c[0]), abs(a[0] - d[0]), abs(a[1] - b[1]), abs(c[1] - d[1]))
+            > 0.015 * bond
+        ):
+            continue
+        sides.append(p)
+    used = set()
+    for p in sides:
+        if p.xy[0, 0] < p.xy[1, 0]:
+            continue
+        options = [
+            q
+            for q in sides
+            if q.idx not in used
+            and q.xy[0, 0] < q.xy[1, 0]
+            and q.color == p.color
+            and q.lo[0] > p.hi[0] + 1.6 * bond
+            and abs(q.mid[1] - p.mid[1]) < 0.18 * bond
+            and np.max(abs(p.ext - q.ext)) < 0.08 * bond
+        ]
+        if len(options) != 1:
+            continue
+        q = options[0]
+        used.add(q.idx)
+        for s in (p, q):
+            for a, b in zip(s.xy[:-1], s.xy[1:], strict=True):
+                draw(s, a, b, s.width)
+    parts = []
+    for p in marks:
+        if not p.curved or len(p.xy) != 5 or p.width or p.color in ("#000000", "#FFFFFF"):
+            continue
+        a, b, c, d, e = p.xy
+        if norm(a - b) > 0.006 * bond:
+            continue
+        v, w = (a + e) / 2, (c + d) / 2
+        if (
+            not 0.16 * bond < norm(w - v) < 0.50 * bond
+            or not 0.018 * bond < norm(c - d) < 0.073 * bond
+        ):
+            continue
+        if abs(norm(a - e) - norm(c - d)) > 0.009 * bond:
+            continue
+        parts.append((p, v, w, norm(c - d)))
+    if len(parts) > 512:
+        return strokes
+    for p, a, b, width in parts:
+        length = norm(a - b)
+        nearby = [
+            q
+            for q, u, v, h in parts
+            if q.color == p.color
+            and abs(norm(u - v) - length) < 0.05 * length
+            and norm(p.mid - q.mid) < 6.9 * length
+            and abs(h - width) < width * 0.12
+        ]
+        if len(nearby) >= 4:
+            draw(p, a, b, width)
+    return strokes
 
 
 def decorations(marks, dims, bond):
@@ -315,6 +481,16 @@ def _letter_marks(marks, fs):
             ]
             if len(match) != 2:
                 continue
+        elif w < 0.19 and 0.20 <= h < 0.29 and m.curved:
+            match = [
+                p
+                for p in close
+                if abs(p.mid[0] - m.mid[0]) < 0.06 * fs
+                and 0.35 * fs < m.mid[1] - p.mid[1] < 0.62 * fs
+                and max(p.ext) < 0.16 * fs
+            ]
+            if len(match) != 1:
+                continue
         elif w < 0.31 and h < 0.20:
             match = [
                 p
@@ -341,13 +517,34 @@ def _letter_marks(marks, fs):
     return [merged.get(p.idx, p) for p in pool if p.idx not in used]
 
 
-def read_captions(marks, gray, factor, fs, dims):
+def read_captions(marks, gray, factor, fs, dims, *, local=False, panel=False):
     from .glyphs import identify
 
     chars = []
     for mark in _letter_marks(marks, fs):
         g = identify(mark, gray, factor, fs)
-        if not g or g.score > 0.34:
+        if panel and g and not mark.curved and 0.68 * fs < mark.ext[1] < 0.77 * fs:
+            # Thin stems in outlined, low-contrast prose. Require the dot
+            # (second contour) to read i. Never apply to atom labels.
+            if 0.074 * fs < mark.ext[0] < 0.17 * fs and g.char in ("i", "I", "l"):
+                g.char = "i" if len(mark.xy) == 8 else "l"
+                g.score = min(g.score, 0.33)
+                g.base = mark.hi[1]
+                g.size = fs
+            elif len(mark.xy) == 8 and g.char == "/" and mark.ext[0] < 0.39 * fs:
+                g.char = "i"
+                g.face = 2
+                g.base = mark.hi[1]
+        if (
+            not g
+            or g.score > 0.34
+            and not (
+                g.char in ("·", ".")
+                and g.score < 0.385
+                and mark.curved
+                and 0.095 * fs < min(mark.ext) <= max(mark.ext) < 0.125 * fs
+            )
+        ):
             continue
         if g.char in ("·", "."):
             g.char = "."
@@ -360,6 +557,24 @@ def read_captions(marks, gray, factor, fs, dims):
         ):
             g.char = "l" if g.mark.ext[0] / g.mark.ext[1] < 0.128 else "I"
         chars.append(g)
+    ignored = set()
+    for g in chars:
+        if g.char != "+":
+            continue
+        below = [
+            m
+            for m in marks
+            if not m.curved
+            and len(m.xy) == 4
+            and 0.055 * fs < m.ext[1] < 0.11 * fs
+            and abs(g.pos[0] - m.mid[0]) < 0.027 * fs
+            and 0.20 * fs < m.mid[1] - g.pos[1] < 0.44 * fs
+            and abs(g.mark.ext[0] - m.ext[0]) < 0.045 * fs
+        ]
+        if len(below) == 1:
+            g.char = "±"
+            ignored.add(below[0].idx)
+    chars = [h for h in chars if h.mark.idx not in ignored]
     # A thin typeset mathematical minus can fall between raster rows at
     # scan resolution. Only recover it beside a baseline-aligned numeral.
     from .glyphs import Glyph
@@ -404,6 +619,10 @@ def read_captions(marks, gray, factor, fs, dims):
             g.base = h.base + g.pos[1] - h.pos[1]
             g.left = h.left + g.pos[0] - h.pos[0]
             g.right = h.right + g.pos[0] - h.pos[0]
+    return caption_layout(chars, fs, dims, local=local, panel=panel)
+
+
+def caption_layout(chars, fs, dims, *, local=False, raster=False, panel=False):
     # Attach symbols to a row by their glyph extent, not just baseline.
     # This keeps subscripts, primes and degree signs in the same text object.
     rows = []
@@ -423,7 +642,7 @@ def read_captions(marks, gray, factor, fs, dims):
     lines = []
     for row in rows:
         row.sort(key=lambda g: g.pos[0])
-        main = [g for g in row if g.char not in "·.,-+°−:" and 0.83 < g.size / fs < 1.24]
+        main = [g for g in row if g.char not in "·.,-+°−:;" and 0.83 < g.size / fs < 1.24]
         base = float(np.median([g.base for g in main or row]))
         lines.append((base, row))
     merged = []
@@ -450,7 +669,7 @@ def read_captions(marks, gray, factor, fs, dims):
     # Join fragments split at punctuation by the first baseline pass.
     grouped = []
     for base, row in merged:
-        main = [g for g in row if g.char not in "·.,-+°−:" and 0.83 < g.size / fs < 1.24]
+        main = [g for g in row if g.char not in "·.,-+°−:;" and 0.83 < g.size / fs < 1.24]
         base = float(np.median([g.base for g in main or row]))
         for other, group in grouped:
             if (
@@ -471,11 +690,22 @@ def read_captions(marks, gray, factor, fs, dims):
     split = []
     for base, row in grouped:
         for j, g in enumerate(row):
-            if not j or g.mark.color != row[j - 1].mark.color:
+            if (
+                not j
+                or g.mark.color != row[j - 1].mark.color
+                or panel
+                and g.left - row[j - 1].right > 0.42 * fs
+                or (
+                    local
+                    and g.char.isalpha()
+                    and row[j - 1].char.isalpha()
+                    and abs(g.base - row[j - 1].base) > 0.21 * fs
+                )
+            ):
                 split.append((base, []))
             split[-1][1].append(g)
     for base, row in split:
-        main = [g for g in row if g.char not in "·.,-+°−:" and 0.83 < g.size / fs < 1.24]
+        main = [g for g in row if g.char not in "·.,-+°−:;" and 0.83 < g.size / fs < 1.24]
         base = float(np.median([g.base for g in main or row]))
         # A whole row may use a smaller type size, e.g. numbered carbohydrate
         # positions. Infer it from full-height letters/digits, not prime marks.
@@ -483,25 +713,41 @@ def read_captions(marks, gray, factor, fs, dims):
         size = float(np.median([g.size for g in sized])) if sized else fs
         if abs(size - fs) < 0.058 * fs:
             size = fs
+        if raster:
+            from .rastertext import adjust_row
+
+            adjust_row(row, base, fs)
+            if 0.89 * fs < size < 1.12 * fs:
+                size = fs
         tokens = []
         for j, g in enumerate(row):
             ch = g.char
+            if (
+                ch in ("Y", "T", "7")
+                and g.mark.curved
+                and g.score > 0.205
+                and 0.13 * size < g.mark.hi[1] - base < 0.3 * size
+            ):
+                # A curved, descending Greek gamma can resemble a Latin capital.
+                ch = "γ"
+                g.face = 0
+                g.base = base
             if ch == "." and base - g.pos[1] > 0.18 * fs:
                 ch = "·"
             if (
                 j
-                and (g.left - row[j - 1].right) > 0.147 * fs
+                and (g.left - row[j - 1].right) > (0.175 if raster else 0.147) * fs
                 and not (ch == ")" and row[j - 1].char == "−")
             ):
                 tokens.append((" ", ""))
             shift = g.base - base
             face = ""
-            if g.size / size < 0.91 and ch not in "·.,-+°−:":
+            if g.size / size < 0.91 and ch not in "·.,-+°−:;":
                 if shift > 0.095 * size:
                     face = "_"
                 elif shift < -0.14 * size:
                     face = "^"
-            if not face and ch not in "·.,-+°−:%" and g.face:
+            if not face and ch not in "·.,-+°−:;%" and g.face:
                 face = "*" if g.face == 1 else "~"
             tokens.append((ch, face))
         runs = []
@@ -532,3 +778,48 @@ def read_captions(marks, gray, factor, fs, dims):
             )
         )
     return sorted(result, key=lambda r: (r[0].at[1], r[0].at[0]))
+
+def converging_tails(marks,dims,bond,found):
+    """A branched rule connected to a forward arrow, with two long input arms.
+
+    Require a T junction, two separate feeds and constant stroke width.
+    Short pieces in its stem would otherwise become spurious carbon chains.
+    """
+    occupied={i for _,ids in found for i in ids}
+    strokes=[e for p in marks if p.idx not in occupied and not p.curved and len(p.xy)<10
+             and (e:=outline(p)) and 0.50*bond<e.length<28*bond
+             and min(abs(e.u))<0.03 and 0.022*bond<min(e.w0,e.w1)
+             and max(e.w0,e.w1)<0.081*bond]
+    for arrow,_ in found:
+        if arrow.kind!="forward": continue
+        origin=np.array(arrow.start)*dims
+        u=unit(np.array(arrow.end)*dims-origin)
+        if abs(u[1])>0.025:continue
+        pos=origin
+        arms=[]
+        stem=[]
+        for _ in range(10):
+            selected={e.ids for e in stem+arms}
+            pieces=[]
+            tips=[]
+            for s in strokes:
+                if s.ids in selected or s.color!=arrow.color or s.ids[0] in occupied:continue
+                if arrow.line_width and abs((s.w0+s.w1)/2-arrow.line_width)>0.012*bond:continue
+                for a,b in [(s.a,s.b),(s.b,s.a)]:
+                    if norm(a-pos)>0.09*bond:continue
+                    if abs(s.u@u)<0.04:
+                        if not stem or (unit(b-a)@(pos-origin))>0:pieces.append((s,b))
+                    elif (a-b)@u>1.85*bond:
+                        tips.append(s)
+            if len(tips)>1 or len(pieces)>1:break
+            if tips:arms.append(tips[0])
+            if not pieces:
+                if len(arms)==2 and tips and len(stem)>=2 and norm(pos-origin)>3.8*bond:
+                    for s in stem+arms:
+                        occupied.update(s.ids)
+                        yield Vector(kind="rule",start=(s.a/dims).round(7).tolist(),
+                              end=(s.b/dims).round(7).tolist(),color=s.color,
+                              line_width=round((s.w0+s.w1)/2,4)),set(s.ids)
+                break
+            s,pos=pieces[0]
+            stem.append(s)

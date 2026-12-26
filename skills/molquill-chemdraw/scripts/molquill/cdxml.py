@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 from rdkit import Chem
 
 from .abbreviations import collapse
-from .chemistry import imine_at
+from .chemistry import imine_at, secondary_radical
 from .layout import Page
 
 
@@ -170,6 +170,8 @@ def render(page: Page) -> bytes:
                 props["Isotope"] = str(a.GetIsotope())
             if a.GetFormalCharge():
                 props["Charge"] = str(a.GetFormalCharge())
+            if secondary_radical(a):
+                props.update(Radical="Doublet", NumHydrogens="1")
             if z != 6 or a.GetIsotope() or a.GetFormalCharge() or a.GetDegree() == 0:
                 props["NumHydrogens"] = str(a.GetTotalNumHs())
             ET.SubElement(f, "n", **props)
@@ -196,12 +198,12 @@ def render(page: Page) -> bytes:
                     if "Display" in props:
                         raise ValueError("Wavy bond would hide a stereobond")
                     props["Display"] = "Wavy"
-                if ink.allene_projection:
+                if ink.projection:
                     if "Display" in props:
-                        raise ValueError("An allene projection cannot hide a required stereobond")
-                    props["Display"] = (
-                        "Wedge" if ink.allene_projection == "wedge" else "WedgedHash"
-                    ) + ("Begin" if ink.atoms[0] == i else "End")
+                        raise ValueError("A projection cannot hide a required stereobond")
+                    props["Display"] = ("Wedge" if ink.projection == "wedge" else "WedgedHash") + (
+                        "Begin" if ink.atoms[0] == i else "End"
+                    )
                 if ink.bold:
                     if "Display" in props:
                         raise ValueError("A bold line would hide required stereo information")
@@ -263,7 +265,10 @@ def render(page: Page) -> bytes:
                 "graphic",
                 id=uid(),
                 GraphicType="Rectangle",
-                RectangleType="RoundEdge" if s.corner_radius else "Plain",
+                RectangleType=" ".join(
+                    k for k, on in [("RoundEdge", s.corner_radius), ("Dashed", s.dashed)] if on
+                )
+                or "Plain",
                 CornerRadius=str(round((s.corner_radius or 0) * 200)),
                 LineWidth=str(s.line_width or theme.width),
                 color=col(s.color),

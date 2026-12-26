@@ -326,7 +326,7 @@ def _trace_notes(records):
     )
 
 
-def html(metrics, status, records=None):
+def html(metrics, status, records=None, *, stereo=False):
     title = escape(status)
     return (
         """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -346,6 +346,11 @@ text-align:center;line-height:30px;font-size:12px;box-shadow:0 0 0 1px #ffffffc0
 <h1>原图与重绘核对</h1><p>"""
         + title
         + "</p>"
+        + (
+            '<p><a href="stereo.html"><strong>逐中心看原图和重绘局部 ↗</strong></a>　核查立体键、透视推断、双键和未指定构型</p>'
+            if stereo
+            else ""
+        )
         + _flag_panel(records)
         + _trace_notes(records)
         + """

@@ -101,6 +101,7 @@ class Shape:
     line_width: float | None = None
     corner_radius: float | None = None
     sweep: float | None = None
+    dashed: bool = False
 
     def circle(self):
         if not self.sweep or self.end_y is None:

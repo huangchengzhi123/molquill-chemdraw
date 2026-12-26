@@ -10,7 +10,7 @@ from string import ascii_letters, digits
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-SYMBOLS = ascii_letters + digits + "%()[].,=:°·+−-/∗*<>'"
+SYMBOLS = ascii_letters + digits + "%()[].,;=:γαβδµ°·+−-/∗*<>'"
 FONTSETS = (
     ("arial.ttf", "arialbd.ttf", "ariali.ttf"),
     ("Arial.ttf", "Arial Bold.ttf", "Arial Italic.ttf"),

@@ -31,6 +31,40 @@ def _font(marks, bond):
     return round(float(np.median(scale)) / 0.733, 3)
 
 
+def _foreshortened(marks, bond, fs):
+    """O-rich projections may have many more C–O stubs than full bonds.
+    Require a repeated full-length mode and multiple matching capital O outlines.
+    """
+    from .ink import outline
+
+    if fs < 0.85 * bond:
+        return bond
+    round_caps = [
+        p
+        for p in marks
+        if p.curved
+        and 8 <= len(p.xy) <= 16
+        and 0.73 * bond < p.ext[1] < 1.01 * bond
+        and 0.83 < p.ext[0] / p.ext[1] < 1.06
+    ]
+    if len(round_caps) < 6:
+        return bond
+    cap = float(np.median([q.ext[1] for q in round_caps]))
+    typical = [
+        s.length
+        for p in marks
+        if (s := outline(p))
+        and 1.69 * cap < s.length < 2.14 * cap
+        and 0.02 < min(s.w0, s.w1) / s.length < 0.084
+    ]
+    if len(typical) < 8 or len(typical) < 0.25 * len(round_caps):
+        return bond
+    mode = np.median(typical)
+    if np.median(abs(np.asarray(typical) - mode)) > 0.091 * mode:
+        return bond
+    return round(float(mode), 5)
+
+
 def _canvas(recipe, dims, bond, fs, items, captions, lines, trace):
     # Only a single translation is applied. Hidden atoms may extend outside
     # the printed crop, so make room for their chemically expandable groups.
@@ -94,7 +128,7 @@ def _canvas(recipe, dims, bond, fs, items, captions, lines, trace):
     return Figure(molecules=molecules, style=recipe.style, canvas=canvas)
 
 
-def _outlined_source(src, c, recipe):
+def _outlined_source(src, c, recipe, *, insets=None):
     if not c.width_pt or src.suffix.lower() != ".pdf":
         raise ValueError("Vector mode requires a vector PDF. Use optical replication for images.")
     data = src.read_bytes()
@@ -103,24 +137,28 @@ def _outlined_source(src, c, recipe):
     size = c.info["page_size_pt"]
     box = c.info["box"]
     dims = (np.array(box[2:]) - box[:2]) * size
-    marks = read_paths(data, c.info["page"], box, size)
+    marks = read_paths(data, c.info["page"], box, size, insets=insets)
     if not marks:
         raise ValueError("No vector paths. Use optical replication for a raster scan.")
     bond = recipe.bond or round(estimate(marks), 5)
+    if recipe.method == "auto" and not recipe.bond and not recipe.font:
+        bond = _foreshortened(marks, bond, _font(marks, bond))
     return marks, dims, bond, recipe.font or _font(marks, bond)
 
 
-def _discover(marks, used, gray, factor, fs, bond, dims, trace):
+def _discover(marks, used, gray, factor, fs, bond, dims, trace, *, auto=False):
     """Propose molecular regions from connected strokes, retaining exact path IDs.
 
     A molecule's text can share a bounding rectangle with its neighbour or an
     arrow condition. Use stroke membership, not the enclosing rectangle, to
     avoid taking the other item's glyphs. Re-run the ordinary reader per group.
     """
+    from .inkfeatures import caption_hyphens
     from .replica import Region
 
+    skip = caption_hyphens(marks, fs, gray, factor) if auto else set()
     art = [p.scaled(bond) for p in marks if p.idx not in used]
-    sk = measure(art, gray, factor * bond, fs / bond)
+    sk = measure(art, gray, factor * bond, fs / bond, auto=auto, discovery=auto)
     components = []
     assigned = set()
     for start in range(len(sk.nodes)):
@@ -141,6 +179,10 @@ def _discover(marks, used, gray, factor, fs, bond, dims, trace):
     for vertices in components:
         edges = [e for a, b, e in sk.links if a in vertices]
         ids = {i for e in edges for i in e.ids}
+        if ids and ids.issubset(skip):
+            # Only return a standalone hyphen run. Embedded hyphens can
+            # be vital to a group name such as t-BuNH.
+            continue
         if len(vertices) < 3 and len(components) > 1:
             trace["isolated_stroke_paths"].extend(sorted(ids))
             continue
@@ -294,7 +336,10 @@ def _no_reaction(captions, lines, dims, bond):
     return out
 
 
-def vector_trace(src, c, recipe):
+def vector_trace(src, c, recipe, *, choice=0):
+    positional = None
+    signals = []
+    insets = []
     hints = recipe.method == "landmarks"
     if hints:
         from .landmarks import read_landmarks, scale_for_hints
@@ -303,7 +348,9 @@ def vector_trace(src, c, recipe):
         marks = []
         fs = recipe.font or round(bond * 2 / 3, 3)
     else:
-        marks, dims, bond, fs = _outlined_source(src, c, recipe)
+        marks, dims, bond, fs = _outlined_source(
+            src, c, recipe, insets=insets if recipe.method == "auto" else None
+        )
         scale = bond * c.info["dpi"] / 72
     trace = {
         "method": "assisted-landmarks" if hints else "outlined-pdf",
@@ -313,18 +360,88 @@ def vector_trace(src, c, recipe):
         "review": "These are candidate graphs, not a declaration of identity. Review every group, stereobond, line of type and arrow.",
     }
     gray = 255 - np.array(c.image).min(axis=2)
+    framed = []
+    notes = []
+    if recipe.method == "auto" and recipe.detect_regions and recipe.read_captions:
+        from .hypothesis import panels
+
+        marks, framed, notes = panels(marks, gray, scale / bond, fs, bond, dims, trace)
     found = arrows(marks, dims, bond)
+    found.extend(framed)
     found.extend(decorations(marks, dims, bond))
+    if recipe.method == "auto":
+        from .inktext import elbow_arrows, illustrative_marks, converging_tails
+
+        found.extend(converging_tails(marks, dims, bond, found))
+        found.extend(illustrative_marks(marks, dims, bond))
+        found.extend(elbow_arrows(marks, dims, bond, {i for _, paths in found for i in paths}))
     used = {i for _, ids in found for i in ids}
     items = []
     records = []
     factor = scale / bond
+    annotations = []
+    extra = []
+    from .inkgraph import Sketch
+
+    auto = recipe.method == "auto"
+    if auto:
+        from .inkfeatures import apply_charges, charge_pairs
+        from .mechanism import mechanism
+
+        charges = charge_pairs(marks, gray, factor, fs, bond, used, trace)
+        if recipe.detect_regions:
+            from .inkfeatures import isolated_cyanide
+
+            extra = list(isolated_cyanide(marks, gray, factor, fs, bond, dims, used))
+        from .specialmarks import catalyst_layer, lone_pairs, single_electrons
+
+        signals, fishhooks = single_electrons(marks, bond, dims, used, trace)
+        found.extend(fishhooks)
+        dots = lone_pairs(marks, bond, fs, dims, used)
+        panel, metal = (
+            catalyst_layer(marks, gray, factor, fs, bond, dims, used, trace)
+            if recipe.detect_regions
+            else ([], [])
+        )
+        found.extend(panel)
+        vectors, annotations = mechanism(marks, dims, gray, factor, fs, bond, used, trace)
+        annotations.extend(metal)
+        annotations.extend(dots)
+        found.extend(vectors)
+        if insets:
+            from .inkfeatures import isolate_insets
+
+            annotations.extend(
+                isolate_insets(
+                    insets,
+                    [p for p in marks if p.idx not in used],
+                    gray,
+                    factor,
+                    fs,
+                    dims,
+                    bond,
+                    trace,
+                )
+            )
+    if auto and recipe.detect_regions:
+        from .positional import positional_evidence
+
+        positional = positional_evidence(marks, used, bond, fs, dims, gray, factor)
     brackets = list(pairs(marks, gray, bond, scale, fs))
     regions = (
-        _discover(marks, used, gray, factor, fs, bond, dims, trace)
+        _discover(marks, used, gray, factor, fs, bond, dims, trace, auto=auto)
         if recipe.detect_regions
         else [(r, None) for r in recipe.molecules]
     )
+    if extra:
+        regions.extend(extra)
+        regions.sort(key=lambda p: (p[0].box[1], p[0].box[0]))
+        trace["automatic_regions"] = len(regions)
+    table = None
+    if auto and recipe.read_captions and not positional:
+        from .legends import find_table
+
+        table = find_table(marks, gray, factor, fs, bond, dims, used, regions)
     for r, group in regions:
         rec = {
             "box": r.box,
@@ -340,7 +457,10 @@ def vector_trace(src, c, recipe):
         if ref:
             rec["expected"] = resolve(ref).expected
         records.append(rec)
-        if group is None:
+        if isinstance(group, Sketch):
+            rec["paths"] = sorted(group.links[0][2].ids)
+            rec["role"] = "explicit ionic reagent"
+        elif group is None:
             chosen = subset(marks, r, dims)
             region = [p.scaled(bond) for p in chosen if p.idx not in used]
             used.update(m.idx for m in chosen)
@@ -351,14 +471,42 @@ def vector_trace(src, c, recipe):
         edits = {"labels": r.vector_labels, "stereo": r.vector_stereo}
         try:
             sk = (
-                read_landmarks(r, gray, scale, rec)
-                if hints
-                else measure(region, gray, scale, fs / bond, edits=edits)
+                group
+                if isinstance(group, Sketch)
+                else (
+                    read_landmarks(r, gray, scale, rec)
+                    if hints
+                    else measure(region, gray, scale, fs / bond, edits=edits, auto=auto)
+                )
             )
+            if auto and charges:
+                apply_charges(sk, charges)
             used.difference_update(sk.released)
+            if auto:
+                from .printcheck import hydrochloride
+
+                annotations.extend(
+                    hydrochloride(sk, marks, used, gray, factor, fs, bond, dims, rec)
+                )
+            if table:
+                from .legends import apply_table
+
+                apply_table(sk, table, rec, trace, choice, used)
+            if signals:
+                from .specialmarks import assign_electrons
+
+                assign_electrons(sk, signals, rec)
+            if positional:
+                from .positional import apply_position
+
+                apply_position(sk, positional, rec, trace, choice)
             rec["trace"] = sk.summary()
             printed = deepcopy(sk) if brackets else None
-            used.update(expand(sk, brackets, rec))
+            used.update(expand(sk, brackets, rec, extended=auto))
+            if "expanded_repeat" in rec:
+                from .repeats import typography
+
+                typography(rec["expanded_repeat"], marks, bond)
             if set(edits["labels"]) - {str(row["path"]) for row in sk.labels}:
                 raise ValueError("Label override does not match a detected token")
             if set(edits["stereo"]) - {str(e.ids[0]) for _, _, e in sk.links}:
@@ -368,9 +516,13 @@ def vector_trace(src, c, recipe):
                 edits=edits,
                 reference_stereo=resolve(ref).mol if r.complete_stereo else None,
                 record=rec,
+                perspective=recipe.method == "auto",
+                check_occlusions=auto and bool(trace.get("equivalence_centers_pt")),
             )
             mol, item, *_ = result
             rec["trace"] = sk.summary()
+            if rec.get("chair_projection"):
+                rec["confidence"] = "projection-hypothesis"
             candidate = canonical(mol)
             rec["candidate_counts"] = {rec.get("stereo_completion", {}).get("traced", candidate): 1}
             rec["abbreviations"] = item.abbreviate
@@ -413,8 +565,30 @@ def vector_trace(src, c, recipe):
         except (ValueError, RuntimeError, IndexError) as exc:
             rec["issue"] = str(exc)[:400]
             rec["confidence"] = "unresolved"
+    if signals:
+        locations = [s["paths"][0] for r in records for s in r.get("single_electrons", [])]
+        if sorted(locations) != sorted(ids[0] for _, ids in signals):
+            raise ValueError("Unresolved dot and single-barb arrow. Review the radical position.")
     free = [m for m in marks if m.idx not in used]
     read = read_captions(free, gray, factor, fs, dims) if recipe.read_captions and not hints else []
+    read.extend(annotations)
+    read.extend(notes)
+    if table:
+        from .legends import highlight_table
+
+        if not trace.get("variant_tables"):
+            raise ValueError("No supported bond end for the printed substituent table.")
+        highlight_table(read, trace)
+    if positional and recipe.read_captions:
+        from .positional import highlight_position
+
+        highlight_position(read, trace, choice)
+    if auto and len(items) == len(records):
+        from .occlusion import confirm
+        from .printcheck import audit_printed
+
+        confirm(items, records, trace, dims, bond)
+        audit_printed(read, items, records, trace, dims, bond)
     trace["caption_candidates"] = [
         {**v, "caption": t.model_dump(exclude_defaults=True)} for t, v in read
     ]

@@ -173,7 +173,7 @@ def _display_marks(root, page, stage):
 
         nodes = {n.get("id"): _numbers(n, "p") for n in frag.findall("n")}
         for mark in item.bond_ink.values():
-            if not (mark.allene_projection or mark.wavy):
+            if not (mark.projection or mark.wavy):
                 continue
             i, j = mark.atoms
             for b in frag.findall("b"):
@@ -188,14 +188,19 @@ def _display_marks(root, page, stage):
                 expected = (
                     "Wavy"
                     if mark.wavy
-                    else ("Wedge" if mark.allene_projection == "wedge" else "WedgedHash")
-                    + direction
+                    else ("Wedge" if mark.projection == "wedge" else "WedgedHash") + direction
                 )
                 if b.get("Display") == expected:
-                    counts["wavy_bonds" if mark.wavy else "allene_projection_bonds"] += 1
+                    counts[
+                        "wavy_bonds"
+                        if mark.wavy
+                        else "equivalent_projection_bonds"
+                        if mark.equivalent_projection
+                        else "allene_projection_bonds"
+                    ] += 1
                     break
             else:
-                raise Mismatch(f"{stage} changed an allene projection or wavy bond")
+                raise Mismatch(f"{stage} changed a projection or wavy bond")
         for i in item.allene_dots:
             if sum(_near(at(i), _numbers(e, "Center3D")[:2]) for e in circles) != 2:
                 raise Mismatch(f"{stage} lost or moved the allene centre mark")

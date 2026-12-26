@@ -1,21 +1,43 @@
 """Collapse only chemically identical terminal groups, with an expandable CDXML graph."""
 
+import re
 from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 
 from rdkit import Chem
 
+# For these pairs the end carrying the bond changes the constitution.
+DIRECTIONAL = {"CN", "NC", "NCS", "SCN"}
+
 # The dummy atom is the external neighbour. No entry here can change the input chemistry.
 PATTERNS = {
     "COOH": "C(=O)O",
+    "CHN2": "C=[N+]=[N-]",
+    "Si(OEt)3": "[Si](OCC)(OCC)OCC",
+    "NHFmoc": "NC(=O)OCC1c2ccccc2-c2ccccc21",
+    "NPhth": "N1C(=O)c2ccccc2C1=O",
+    "B(9-BBN)": "B1C2CCCC1CCC2",
+    "CO2tBu": "C(=O)OC(C)(C)C",
+    "CCl3": "C(Cl)(Cl)Cl",
+    "COCl": "C(=O)Cl",
     "CO2H": "C(=O)O",
     "CO2Me": "C(=O)OC",
+    "NHCO2Me": "NC(=O)OC",
+    "OCO2Me": "OC(=O)OC",
     "CO2Et": "C(=O)OCC",
     "COOMe": "C(=O)OC",
     "COOEt": "C(=O)OCC",
     "OAc": "OC(C)=O",
+    "OCS2Me": "OC(=S)SC",
+    "OAllyl": "OCC=C",
     "Ac": "C(C)=O",
     "Me": "C",
+    "CH3": "C",
+    "SiMe3": "[Si](C)(C)C",
+    "SiMe2Bn": "[Si](C)(C)Cc1ccccc1",
+    "SiEt3": "[Si](CC)(CC)CC",
+    "OSiEt3": "O[Si](CC)(CC)CC",
+    "OCH3": "OC",
     "Et": "CC",
     "OMe": "OC",
     "OEt": "OCC",
@@ -25,16 +47,30 @@ PATTERNS = {
     "OBz": "OC(=O)c1ccccc1",
     "Bz": "C(=O)c1ccccc1",
     "Boc": "C(=O)OC(C)(C)C",
+    "Cbz": "C(=O)OCc1ccccc1",
+    "PMB": "Cc1ccc(OC)cc1",
+    "OPMP": "Oc1ccc(OC)cc1",
+    "OTr": "OC(c1ccccc1)(c1ccccc1)c1ccccc1",
+    "NHBn": "NCc1ccccc1",
+    "NHTroc": "NC(=O)OCC(Cl)(Cl)Cl",
+    "STol": "Sc1ccc(C)cc1",
+    "OBCy2": "OB(C1CCCCC1)C1CCCCC1",
     "NHBoc": "NC(=O)OC(C)(C)C",
     "CF3": "C(F)(F)F",
     "NO2": "[N+](=O)[O-]",
     "NHAc": "NC(=O)C",
+    "NHNH2": "NN",
     "CHO": "C=O",
     "CN": "C#N",
+    "NC": "[N+]#[C-]",
+    "NCS": "N=C=S",
+    "SCN": "SC#N",
+    "SO2Ph": "S(=O)(=O)c1ccccc1",
     "CONH2": "C(=O)N",
     "SO2Me": "S(=O)(=O)C",
     "iPr": "C(C)C",
     "tBu": "C(C)(C)C",
+    "Ot-Bu": "OC(C)(C)C",
     "OTBS": "O[Si](C)(C)C(C)(C)C",
     "TBS": "[Si](C)(C)C(C)(C)C",
     "OTBDMS": "O[Si](C)(C)C(C)(C)C",
@@ -64,6 +100,23 @@ PATTERNS = {
 
 
 LEFT_FORMS = {
+    "CN": "NC",
+    "NC": "CN",
+    "NCS": "SCN",
+    "SCN": "NCS",
+    "CHO": "OHC",
+    "Ot-Bu": "t-BuO",
+    "CO2H": "HO2C",
+    "OTf": "TfO",
+    "CH3": "H3C",
+    "SiMe3": "Me3Si",
+    "SiMe2Bn": "BnMe2Si",
+    "SiEt3": "Et3Si",
+    "OSiEt3": "Et3SiO",
+    "OCH3": "H3CO",
+    "CO2Et": "EtO2C",
+    "COOEt": "EtOOC",
+    "NO2": "O2N",
     "OMe": "MeO",
     "OEt": "EtO",
     "OBn": "BnO",
@@ -73,10 +126,18 @@ LEFT_FORMS = {
     "PCy2": "Cy2P",
     "NHt-Bu": "t-BuNH",
     "NHBoc": "BocHN",
+    "NHAc": "AcHN",
     "OTBS": "TBSO",
     "OTMS": "TMSO",
     "OAc": "AcO",
+    "OAllyl": "AllylO",
     "OPMB": "PMBO",
+    "OTr": "TrO",
+    "OPMP": "PMPO",
+    "NHTroc": "TrocHN",
+    "NHFmoc": "FmocHN",
+    "NHBn": "BnHN",
+    "STol": "TolS",
     "OMOM": "MOMO",
     "OTBDPS": "TBDPSO",
 }
@@ -89,9 +150,10 @@ class Group:
     neighbour: int
     members: tuple[int, ...]
     left: bool = False
+    number: int | None = None
 
 
-def groups(mol, requests, sites=None, left=()):
+def groups(mol, requests, sites=None, left=(), numbered=None):
     sites = sites or {}
     if set(sites) - set(requests):
         raise ValueError("Specify abbreviate before choosing abbreviation sites")
@@ -100,9 +162,22 @@ def groups(mol, requests, sites=None, left=()):
     missing = set(requests) - PATTERNS.keys()
     if missing:
         raise ValueError(f"Unsupported abbreviation. Choose from {', '.join(PATTERNS)}")
-    targets = {Chem.MolToSmiles(Chem.MolFromSmiles("*" + PATTERNS[k])): k for k in requests}
-    if len(targets) != len(requests):
-        raise ValueError("Use one spelling per abbreviated group")
+    targets = {}
+    sizes = set()
+    for name in requests:
+        test = Chem.MolFromSmiles("*" + PATTERNS[name])
+        sizes.add(test.GetNumAtoms())
+        key = Chem.MolToSmiles(test)
+        names = targets.setdefault(key, [])
+        if names and (
+            not sites.get(name)
+            or any(
+                not sites.get(other) or other == name or set(sites[other]).intersection(sites[name])
+                for other in names
+            )
+        ):
+            raise ValueError("Use one spelling per abbreviated group unless anchors are distinct")
+        names.append(name)
     found = []
     count = mol.GetNumAtoms()
     for b in mol.GetBonds():
@@ -115,16 +190,24 @@ def groups(mol, requests, sites=None, left=()):
         broken = Chem.FragmentOnBonds(mol, [b.GetIdx()], dummyLabels=[(0, 0)])
         parts = Chem.GetMolFrags(broken, asMols=True, fragsMolAtomMapping=mapping)
         for frag, orig in zip(parts, mapping, strict=True):
-            if not any(index >= count for index in orig) or len(orig) > 20:
+            if not any(index >= count for index in orig) or len(orig) not in sizes:
                 continue
-            label = targets.get(Chem.MolToSmiles(frag))
-            if label:
+            for label in targets.get(Chem.MolToSmiles(frag), ()):
                 a, bx = b.GetBeginAtomIdx(), b.GetEndAtomIdx()
                 if bx in orig:
                     a, bx = bx, a
                 if label in sites and a not in sites[label]:
                     continue
-                found.append(Group(label, a, bx, tuple(i for i in orig if i < count), a in left))
+                found.append(
+                    Group(
+                        label,
+                        a,
+                        bx,
+                        tuple(i for i in orig if i < count),
+                        a in left,
+                        (numbered or {}).get(label),
+                    )
+                )
     if sorted(left) != sorted(g.anchor for g in found if g.left and g.label in LEFT_FORMS):
         raise ValueError("Expected distinct abbreviation anchors with supported left-facing forms")
     for label, anchors in sites.items():
@@ -143,6 +226,9 @@ def groups(mol, requests, sites=None, left=()):
 
 
 def printed_group(group, x, neighbor_x):
+    if group.number:
+        r = "R" + "⁰¹²³⁴⁵⁶⁷⁸⁹"[group.number]
+        return r + "O" if group.left else "O" + r
     if group.left:
         return LEFT_FORMS[group.label]
     return "t-BuNH" if group.label == "NHt-Bu" and x < neighbor_x else group.label
@@ -191,9 +277,11 @@ def collapse(f, groups, uid, theme):
             float(first.get("p").split()[0]),
             float(atoms[group.neighbour].get("p").split()[0]),
         )
-        if label != group.label:
+        if group.left or (label != group.label and not group.number):
             outer.set("LabelDisplay", "Right")
-        if group.label == "NHt-Bu":
+        if group.number:
+            runs = ((label, "0"),)
+        elif group.label == "NHt-Bu":
             pre, post = label.split("t")
             runs = ((pre, "96"), ("t", "98"), (post, "96"))
         else:
@@ -216,7 +304,12 @@ def abbreviated_view(mol, groups):
     remove = set()
     for g in groups:
         atom = rw.GetAtomWithIdx(g.anchor)
-        atom.SetProp("atomLabel", g.label)
+        x = mol.GetConformer().GetAtomPosition(g.anchor).x
+        nx = mol.GetConformer().GetAtomPosition(g.neighbour).x
+        label = printed_group(g, x, nx)
+        if not g.number:
+            label = re.sub(r"(\d+)", r"<sub>\1</sub>", label)
+        atom.SetProp("atomLabel", label)
         atom.SetNoImplicit(True)
         atom.SetNumExplicitHs(0)
         remove.update(set(g.members) - {g.anchor})
