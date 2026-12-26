@@ -14,21 +14,26 @@
 
 ## 第一次使用
 
-**本地开发版 0.4.0** 可按图号自动定位路线，逐中心复核立体化学。下方链接指向以前发布的版本。
+**[MolQuill 0.4.0](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.4.0)** 可以按图号从 PDF 自动定位整条路线，读取矢量图或位图，逐个核对手性中心与双键。只做测试时，`scripts/trial.py` 会在核对后清除临时图稿。
 
-原来需要人工辅助的四组图，现在只给 PDF 和图号就能导出，33 个具体结构均与图面参照一致。67 篇文献的 69 张图共计 608 个位置，连接关系和键级全部匹配，586 个连同立体化学也匹配。**仍有 22 个位置存在分歧。** 最后一轮新增的 3 张图首次自动导出 2 张，共匹配 21/26 个位置。补充分行取代基表识别后，复测匹配 26/26。文献图示本身也可能与原始研究不一致。[查看初测、复测和逐篇证据](skills/molquill-chemdraw/references/paper.md#validation-on-published-schemes)。
+[源码与安装程序](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.4.0-source.zip) · [独立 Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.4.0.zip) · [Python wheel](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill_chemdraw-0.4.0-py3-none-any.whl) · [离线互动图册](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/MolQuill-0.4.0-atlas.zip) · [校验值](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.4.0.txt)
 
-**[0.3.1 版](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1)** 支持解析已转曲的 PDF 图式、标点辅助读图、重复单元展开、括号版核对和分子式交叉检查。
+### [逐图对照 67 篇论文里的 69 张图式](https://huangchengzhi123.github.io/molquill-chemdraw/#lab)
 
-[下载带安装程序的源码包](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1-source.zip) · [独立 Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1.zip) · [校验值](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.3.1.txt)
+拖动分界线对比论文原图和 ChemDraw 重新打开 CDX 后导出的图。试试[含 28 个结构位置的发散路线](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=65&view=pair#lab)、[桥环萜类的 D 环收缩](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=66#lab)、[C9 差向异构体](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=68&view=pair&focus=1#lab)和[两种取代基的共轭二烯酸](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=69&variant=2#lab)。可以定位分子和立体中心、同步放大、叠色、查看笔画差异，或下载带署名的 CDX、CDXML 与 SDF。
 
-### [对照 13 篇论文中的 15 组图式](https://huangchengzhi123.github.io/molquill-chemdraw/#lab)
+| 修订后重跑 | 结果 |
+|---|---:|
+| 旧版需要辅助的 4 组，包含第 11 组整张路线 | 33/33 |
+| 连接关系与键级 | 608/608 |
+| 同时匹配立体化学及未指定状态 | 586/608 |
+| 全部受检位置相符的图式 | 66/69 |
 
-拖动分界线切换论文原图和 ChemDraw 重新打开 CDX 后导出的图。可以同步放大、叠色、查看笔画差异，或下载带出处的可编辑样例。建议先看[彩色六环骨架](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=04#lab)、[需要补录构型的糖环](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=07&view=pair#lab)和[重复单元的两种表示](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=13&notation=1#lab)。
+**22 个位置仍有分歧。** 查看[小夹角内的楔键](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=33&view=pair&focus=1#lab)、[桥头碳](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=45&view=pair&focus=1#lab)和[炔键旁的残缺楔键](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=48&view=pair&focus=1#lab)。图形相似度不代表结构准确率。箭头对应关系、试剂文字、通式和插图需另行确认。
 
-上述在线图廊展示的是 0.3.1 版。14 张完整图式和 1 处节选共含 111 个结构位置。13 张矢量图中有 11 张经改进后可自动导出，另 2 张矢量图和 2 张位图需要额外人工处理。展示的是逐图复核稿。平均笔画 F1 为 94.9%（1 像素容差），仅描述这批图的视觉相似度。使用前请核对连接、立体化学和箭头。
+这是开发用的选定样本。最近 3 张新图首次导出了 2 张，匹配 21/26 个位置。改进跨行取代基表识别后复测为 26/26。[初测、复测和逐篇证据](skills/molquill-chemdraw/references/paper.md#validation-on-published-schemes)列出了判定方法及文献本身的矛盾。
 
-[论文图与改绘文件的许可和署名](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html)逐项列出。第 10、11 组仅供非商业使用。上述论文素材与代码分开发行，不适用本仓库的 MIT 许可。
+[论文图与改绘文件的许可和署名](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html)逐项列出。带有 **BY-NC** 标记的图式仅限非商业使用。图册与代码分开发行，论文图和改绘文件不适用本仓库的 MIT 许可。
 
 ### 安装准备
 

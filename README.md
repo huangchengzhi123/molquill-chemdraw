@@ -14,21 +14,26 @@ Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. 
 
 ## Get started
 
-**Development version 0.4.0** adds numbered automatic reconstruction and a local stereo viewer. The download links below point to the earlier public version.
+**[MolQuill 0.4.0](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.4.0)** finds numbered schemes in a PDF, reconstructs outlined or raster drawings and lets you inspect individual stereocentres and double bonds. Use `scripts/trial.py` for a disposable check that removes its own output.
 
-The four schemes that needed assistance in 0.3.1 now run from the PDF and scheme number alone. All 33 concrete positions matched their references. Across 69 selected schemes and figures from 67 papers, 608/608 positions matched connectivity and bond order and 586/608 matched the full isomeric graph. **22 positions remain disputed.** In the last three unfamiliar schemes, the first attempt exported two and matched 21 of 26 positions. Supporting separate oxygen substituent rows brought the rerun to 26/26. Read the [initial results, source conflicts and scope of the development reruns](skills/molquill-chemdraw/references/paper.md#validation-on-published-schemes).
+[Source and installer](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.4.0-source.zip) · [Standalone Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.4.0.zip) · [Python wheel](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill_chemdraw-0.4.0-py3-none-any.whl) · [Offline atlas](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/MolQuill-0.4.0-atlas.zip) · [Checksums](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.4.0.txt)
 
-**[Release 0.3.1](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1)** supports outlined PDF diagrams, assisted tracing, explicit repeat expansion, a checked bracketed companion and formula cross-checks.
+### [Compare 69 drawings from 67 papers](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en#lab)
 
-[Source with installer](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1-source.zip) · [Standalone Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1.zip) · [Checksums](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.3.1.txt)
+Slide between the original and an export from the CDX reopened in ChemDraw. Try [a divergent route with 28 positions](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=65&view=pair#lab), [a D-ring contraction](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=66#lab), [two C9 epimers](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=68&view=pair&focus=1#lab) and [a dienoic acid with two R groups](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=69&variant=2#lab). Locate molecules and stereo sites, zoom both drawings together, inspect the overlay or difference map and download credited CDX, CDXML and SDF files.
 
-### [Compare 15 schemes from 13 papers](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en#lab)
+| After revision | Matches |
+|---|---:|
+| Four previously assisted schemes, including the whole of case 11 | 33/33 |
+| Atom connectivity and bond order | 608/608 |
+| Full stereo graphs including unspecified sites | 586/608 |
+| Diagrams matching at every counted position | 66/69 |
 
-Slide between the original artwork and the export from a CDX reopened in ChemDraw. Zoom both drawings together, inspect the two-colour overlay or the one-pixel difference map, and download credited editable examples. Try the [colour-coded hexacycle](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=04#lab), the [sugar rings with added stereo assignments](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=07&view=pair#lab) and the [two repeat representations](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=13&notation=1#lab).
+**22 positions remain disputed.** Inspect [a narrow-angle wedge](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=33&view=pair&focus=1#lab), [a bridgehead](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=45&view=pair&focus=1#lab) and [an interrupted wedge near an alkyne](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=48&view=pair&focus=1#lab). Visual overlap cannot establish chemical identity. Verify reaction roles, captions, generic drawings and insets separately.
 
-The online gallery uses 0.3.1. Fourteen complete schemes and one excerpt contain 111 structure occurrences. After fixes, 11 of 13 vector cases exported automatically on rerun. Two more vector cases and two raster cases needed extra manual input. The gallery shows reviewed drawings. Their mean stroke F1 of 94.9% (one-pixel tolerance) measures visual similarity on this set. Check connectivity, stereochemistry and arrows before reuse.
+These are development reruns on selected examples. The last three unfamiliar schemes yielded two exports and 21/26 matches on the first attempt. Handling split substituent rows brought the rerun to 26/26. See [the full results, source conflicts and method](skills/molquill-chemdraw/references/paper.md#validation-on-published-schemes).
 
-[Individual credits and licences](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html) apply to the paper artwork and derivatives, distributed separately from the MIT code. Cases 10 and 11 are for noncommercial use only.
+[Individual credits and licences](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html) apply to the paper artwork and derivatives, distributed separately from the MIT code. Cases marked **BY-NC** are for noncommercial use only.
 
 ### Installation prerequisites
 
