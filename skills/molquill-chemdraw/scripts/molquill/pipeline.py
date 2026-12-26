@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +12,7 @@ from .chemistry import balance, prepare
 from .geometry import arrange
 from .layout import layout
 from .schema import Backend, Figure
+from .scratch import temporary
 from .verify import Mismatch, _compare, decode, inspect_native, inspect_xml
 
 
@@ -80,7 +80,7 @@ def draw(spec: Figure, out: Path, engine: Backend = "auto", pixels=1800) -> dict
         else:
             # Desktop applications can have limited Unicode or long-path support.
             # Pass a fresh, short staging filename, never the input path.
-            with tempfile.TemporaryDirectory(prefix="mq-") as tmp:
+            with temporary(prefix="mq-") as tmp:
                 stage = Path(tmp)
                 (stage / "figure.cdxml").write_bytes(doc)
                 native.export(stage, len(page.graphs) == 1)
@@ -117,7 +117,7 @@ def draw(spec: Figure, out: Path, engine: Backend = "auto", pixels=1800) -> dict
     }
 
 
-def check_folder(out: Path, *, _second=False):
+def check_folder(out: Path, *, _second=False, _sites=None):
     """Verify a delivered bundle against its local spec and original checksums."""
     if out.is_symlink():
         raise ValueError("Select a regular output folder")
@@ -176,6 +176,47 @@ def check_folder(out: Path, *, _second=False):
             _compare(decode(data["figure.cdx"], binary=True), expect, "Saved CDX")
             binary = True
     companion = {}
+    if "stereo.json" in extra:
+        ledger = json.loads(read("stereo.json"))
+        sites = ledger["structures"]
+        generic = ledger.get("generic_diagrams", [])
+        recognition = json.loads(read("recognition.json"))
+        trace = recognition.get("vector_trace", {})
+        annotations = [g for g in trace.get("annotation_only", []) if "symbolic_smiles" in g]
+        if [a["symbolic_smiles"] for a in annotations] != [g["symbolic_smiles"] for g in generic]:
+            raise Mismatch(
+                "The generic drawings changed or were mixed into the molecular inventory"
+            )
+        if generic:
+            companion["generic_diagrams"] = len(generic)
+        if len(sites) != len(expect) or any(
+            row["position"] != i or row["smiles"] != smiles
+            for i, (row, smiles) in enumerate(zip(sites, expect, strict=True), 1)
+        ):
+            raise Mismatch("The stereo evidence is for a different molecule or position")
+        from .stereosites import review_flags, variant_name
+
+        variants = []
+        if len(sites) != len(recognition["molecules"]):
+            raise Mismatch("Incorrect number of recognized molecules in the stereo ledger")
+        for row, source in zip(sites, recognition["molecules"], strict=True):
+            variant = source.get("variant")
+            if variant != row.get("variant"):
+                raise Mismatch("Different variant assignments in the stereo ledger and recognition")
+            if variant:
+                title = variant_name(variant)
+                if row.get("variant_name", title) != title:
+                    raise Mismatch("The selected variant changed in the stereo viewer")
+                variants.append({"position": row["position"], "name": title})
+        if variants:
+            companion["variants"] = variants
+        if flags := review_flags(sites):
+            companion["stereo_review"] = flags
+        if _sites is not None:
+            _sites.extend(sites)
+        linked = [row["position"] for row in sites if row.get("racemate_hint")]
+        if linked:
+            companion["racemate_positions"] = linked
     if "second_sheet" in report:
         sheet = out / "variant-2"
         if (

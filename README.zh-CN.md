@@ -14,6 +14,10 @@
 
 ## 第一次使用
 
+**本地开发版 0.4.0** 可按图号自动定位路线，逐中心复核立体化学。下方链接指向以前发布的版本。
+
+原来需要人工辅助的四组图，现在只给 PDF 和图号就能导出，33 个具体结构均与图面参照一致。67 篇文献的 69 张图共计 608 个位置，连接关系和键级全部匹配，586 个连同立体化学也匹配。**仍有 22 个位置存在分歧。** 最后一轮新增的 3 张图首次自动导出 2 张，共匹配 21/26 个位置。补充分行取代基表识别后，复测匹配 26/26。文献图示本身也可能与原始研究不一致。[查看初测、复测和逐篇证据](skills/molquill-chemdraw/references/paper.md#validation-on-published-schemes)。
+
 **[0.3.1 版](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1)** 支持解析已转曲的 PDF 图式、标点辅助读图、重复单元展开、括号版核对和分子式交叉检查。
 
 [下载带安装程序的源码包](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1-source.zip) · [独立 Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1.zip) · [校验值](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.3.1.txt)
@@ -22,7 +26,7 @@
 
 拖动分界线切换论文原图和 ChemDraw 重新打开 CDX 后导出的图。可以同步放大、叠色、查看笔画差异，或下载带出处的可编辑样例。建议先看[彩色六环骨架](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=04#lab)、[需要补录构型的糖环](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=07&view=pair#lab)和[重复单元的两种表示](https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=13&notation=1#lab)。
 
-14 张完整图式和 1 处节选共含 111 个结构位置。13 张矢量图中有 11 张经改进后可自动导出，另 2 张矢量图和 2 张位图需要额外人工处理。展示的是逐图复核稿。平均笔画 F1 为 94.9%（1 像素容差），仅描述这批图的视觉相似度。使用前请核对连接、立体化学和箭头。
+上述在线图廊展示的是 0.3.1 版。14 张完整图式和 1 处节选共含 111 个结构位置。13 张矢量图中有 11 张经改进后可自动导出，另 2 张矢量图和 2 张位图需要额外人工处理。展示的是逐图复核稿。平均笔画 F1 为 94.9%（1 像素容差），仅描述这批图的视觉相似度。使用前请核对连接、立体化学和箭头。
 
 [论文图与改绘文件的许可和署名](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html)逐项列出。第 10、11 组仅供非商业使用。上述论文素材与代码分开发行，不适用本仓库的 MIT 许可。
 
@@ -119,7 +123,37 @@ molquill check drawings/trace
 
 ### 复杂路线与扫描图
 
-先查看文献是否已经附带可编辑源文件。对于文字和化学键都已转成路径的 PDF，框住整幅图。把示例的页码与裁剪框换成实际值，坐标依次是左、上、右、下占整页的比例。
+先检查论文有没有附带可编辑的结构文件。直接读图时，在命令里指定图号，第一次识别不要给参考 SMILES 或人工标点。以下命令任选一条。
+
+```sh
+molquill replicate --input paper.pdf --scheme 3 --dpi 720 --out route
+molquill replicate --input paper.pdf --figure 4 --dpi 720 --out fig4
+molquill replicate --input scheme.png --auto --out route-image
+```
+
+打开结果目录中的 `review.html` 对照图式。用 `stereo.html` 逐个放大手性中心和双键，优先核对小夹角内的楔键、轮廓残缺的楔键、笼状结构、波浪键和印刷标注冲突。带 ± 的编号可能表示消旋体。导出 SDF 时，`MQ_STEREO_SCOPE` 提醒你核对这类记录。清点图例、金属试剂和插图是否完整。出现 `variant-2` 时分别检查两个取代基，勿重复计算共用结构。
+
+SDF 的 `MQ_VARIANT` 记录图例中选用的取代基。`MQ_STEREO_REVIEW` 提醒你复查投影、波浪键、未指定手性或原文标注冲突。用 `check` 或 `crosscheck` 查看 `stereo_review`，可以从冲突记录定位到相应原子。两种化合物的分子式相同，也要分别核对连接和构型。
+
+只测试、不留图稿时，从仓库根目录运行 `python -B skills/molquill-chemdraw/scripts/trial.py replicate --input paper.pdf --scheme 3`。试跑默认使用便携引擎，省略 `--out`。需要验证原生 CDX 时加 `--engine native`。加 `--verify-sdf` 可在内存中逐页核对 SDF。已有[独立参照](skills/molquill-chemdraw/references/paper.md#independent-evidence)时，主图加 `--against main.json`，第二张图例加 `--against-variant second.json`。查看 `coverage` 的已核对和未核对位置数，只做文件回读不算独立核对。
+
+### 怎么判断复刻是否可靠
+
+先看 `stereo.html` 的“同连接关系的对应位点”。遇到同一分子的平面图和透视图，可以从一个中心跳到另一张图的对应位置。若两处标示不同，先查原文是否在对比异构体。若一处是波浪键，只在另一处画了楔键，请各自保留。桥头 H 与甲基的差别会改变分子式，遇到 `junction-substituent` 提示时请对照原始研究。
+
+| 文献中的例子 | 核对结果 | 建议操作 |
+|---|---|---|
+| [含溴缩醛，图式 3](https://www.beilstein-journals.org/bjoc/articles/21/197) | 5 与 5a 的 C–Br 读法和原有参照相反，共 2 处 | 对照小夹角楔键和半椅式，保留 5 中未定的缩醛中心 |
+| [桥环合成，图式 2](https://pmc-oa-opendata.s3.amazonaws.com/PMC12323868.1/PMC12323868.1.pdf#page=5) | 17 个结构共享同一处桥头分歧 | 复查短桥两端和原作者命名，单张晶体投影不能确证绝对构型 |
+| [炔基中间体，图式 3](https://www.beilstein-journals.org/bjoc/articles/13/124) | 9、15、16 各有一处残缺楔键，读图给出了原参照未指定的构型 | 结合补充材料核对，勿将新增的 3 个指认当作已确认 |
+| [稠环产物，图式 8](https://www.beilstein-journals.org/bjoc/articles/10/15) | 67 和 68 只有 C9 反转，另 4 个中心相同 | 在对应位点之间切换，核对 H9 的实楔和虚楔 |
+| [共轭二烯酸，图式 7](https://www.beilstein-journals.org/bjoc/articles/9/289) | 32 和 33 使用同一骨架和两行取代基说明 | 各看一次高亮的编号及取代基，按羰基端的顺序核对 Z、E |
+
+分子式相同也可能是双键位置不同。[综述的 280](https://www.beilstein-journals.org/bjoc/articles/22/21) 画的是环外双键，[原研图式 1](https://escholarship.org/content/qt7ch3h9tr/qt7ch3h9tr.pdf#page=11) 中的 andrastin D 画的是环内双键。将两者的异构 SMILES 交给 `crosscheck` 后，`bond_order_check` 会列出两根键的变化。点击 `review` 链接可查看对应的原图和重绘图。若有多种等价映射，工具会保留歧义。临时测试只返回核对摘要，不生成永久链接。
+
+### 手工指定裁剪区域
+
+对于文字和化学键都已转成路径的 PDF，框住整幅图。把示例的页码与裁剪框换成实际值，坐标依次是左、上、右、下占整页的比例。
 
 ```sh
 molquill replicate --input paper.pdf --vector --page 3 --box 0.10 0.12 0.91 0.43 --dpi 720 --out draft
@@ -130,7 +164,7 @@ molquill check draft
 
 请在 `review.html` 中检查羰基、手性、负号与跨行箭头。若识别到支持的重复单元，主图会显示完整结构。安装 ChemDraw 的 Windows 电脑还可运行 `molquill notation draft --out typeset` 生成括号版。跨软件处理优先用展开版。详见[文献工作流](skills/molquill-chemdraw/references/paper.md)。
 
-用 `molquill exchange draft --out records` 导出展开结构并重新读取 SDF 核对构型。请勿从括号版转出 MOL，重复单元的坐标重叠可能反转双键构型。可按[证据格式](skills/molquill-chemdraw/references/paper.md#independent-evidence)记录文献分子式、质谱离子或 InChIKey，再用 `molquill crosscheck draft --against evidence.json` 逐项对照。程序会标出冲突，不改动图形。
+用 `molquill exchange draft --out records` 导出展开结构并重新读取 SDF 核对构型。请勿从括号版转出 MOL，重复单元的坐标重叠可能反转双键构型。可按[证据格式](skills/molquill-chemdraw/references/paper.md#independent-evidence)记录文献分子式、质谱离子、InChIKey、独立异构 SMILES 或含全部氢的 XYZ 坐标，再用 `molquill crosscheck draft --against evidence.json` 逐项对照。程序会标出冲突，不改动图形。
 
 ### 多行反应式的箭头与文字
 
@@ -180,7 +214,7 @@ molquill draw --formula "CuSO4·5H2O" --style lecture --out drawings/hydrate
 
 ## 验证范围
 
-回读核对的是输入结构在导出后是否保真。实际样品身份、反应能否发生和收率都需要独立证据。仅给出 `C2H6O` 时按分子式排版，因为乙醇和二甲醚都符合这一分子式。肽序列默认游离端标准 L 型氨基酸，`--cyclic` 表示头尾成酰胺环。非标准残基、端基修饰或其他闭环方式请给出明确结构。未指定的立体化学保持未定。图像识别使用 [MolVec](https://github.com/ncats/molvec)，优先使用清晰、深色笔画的结构图。复杂配位、自由基机理、Markush 通式与增强立体化学分组超出本版验证范围。
+回读核对的是输入结构在导出后是否保真。实际样品身份、反应能否发生和收率都需要独立证据。仅给出 `C2H6O` 时按分子式排版，因为乙醇和二甲醚都符合这一分子式。肽序列默认游离端标准 L 型氨基酸，`--cyclic` 表示头尾成酰胺环。非标准残基、端基修饰或其他闭环方式请给出明确结构。未指定的立体化学保持未定。自动模式分析 PDF 路径或位图笔画。独立光学识别模式使用 [MolVec](https://github.com/ncats/molvec)，优先使用清晰、深色笔画的结构图。复杂配位、自由基机理、Markush 通式与增强立体化学分组超出本版验证范围。
 
 只想试画时，在仓库根目录运行 `python -B skills/molquill-chemdraw/scripts/trial.py draw --name aspirin`。试跑会回读成图，输出 JSON 摘要并清理临时目录。批量测试请逐例运行。正式出图仍用 `draw.py` 和 `--out`。
 

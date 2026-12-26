@@ -6,7 +6,7 @@ from .glyphs import Glyph, words
 from .rastergraph import Token
 
 
-def condensed_terms(parts, chars, tokens, fs, bond):
+def condensed_terms(parts, chars, tokens, fs, bond, gray=None):
     rows = words(chars, fs, gap=0.14)
 
     def text(row):
@@ -24,6 +24,76 @@ def condensed_terms(parts, chars, tokens, fs, bond):
 
     for row in rows:
         label = text(row)
+        if (
+            label == "MeO2CN"
+            and len(row) == 6
+            and max(g.score for g in row) < 0.295
+            and 0.14 * fs < row[3].pos[1] - row[2].pos[1] < 0.48 * fs
+        ):
+            add(row[:5], "CO2Me", [row[4].pos])
+            tokens[-1].spelling = "MeO2C"
+            add(row[5:], "N", [row[5].pos])
+        if (
+            label in ("CI", "Cl")
+            and len(row) == 2
+            and max(g.score for g in row) < 0.235
+            and 0.085 * fs < row[1].mark.ext[0] < 0.218 * fs
+            and abs(row[0].base - row[1].base) < 0.11 * fs
+            and row[1].mark.ext[1] > 0.61 * fs
+        ):
+            add(row, "Cl", [row[0].pos])
+        if label == "MsO" and max(g.score for g in row) < 0.28:
+            add(row, "OMs", [row[-1].pos])
+            tokens[-1].spelling = label
+        if label == "O" and gray is not None:
+            # Italic t and B sometimes touch. Read each half separately.
+            # Check the u and the short printer's hyphen before expanding.
+            from .glyphs import identify
+
+            o = row[0]
+
+            def offset(item, x, y, origin=o.pos):
+                return np.linalg.norm((item.mid - origin) / fs - (x, y))
+
+            stems = [
+                p
+                for p in parts
+                if offset(p, -1.92, 0) < 0.19
+                and 0.78 < p.ext[0] / fs < 1.1
+                and 0.61 < p.ext[1] / fs < 0.89
+            ]
+            tail = [
+                g
+                for g in chars
+                if g.char == "u" and g.score < 0.26 and offset(g.mark, -1.08, 0.10) < 0.16
+            ]
+            dash = [
+                p
+                for p in parts
+                if offset(p, -0.59, 0.09) < 0.14
+                and p.density > 0.75
+                and 0.19 < p.ext[0] / fs < 0.39
+                and 0.08 < p.ext[1] / fs < 0.19
+            ]
+            if len(stems) == len(tail) == len(dash) == 1:
+                stem = stems[0]
+                split = stem.lo[0] + round(stem.ext[0] * 0.35)
+                left, right = stem.mark(), stem.mark()
+                left.hi[0] = right.lo[0] = split
+                left.ext[0] = split - left.lo[0]
+                right.ext[0] = right.hi[0] - split
+                t = identify(left, gray, 1, fs, letters=True)
+                cap = identify(right, gray, 1, fs, letters=True)
+                if (
+                    t
+                    and cap
+                    and t.char == "t"
+                    and cap.char == "B"
+                    and t.score < 0.31
+                    and cap.score < 0.24
+                ):
+                    add([glyph(stem, "tB", 1), *tail, glyph(dash[0], "-"), o], "Ot-Bu", [o.pos])
+                    tokens[-1].spelling = "t-BuO"
         if label in ("OLl", "OLI", "OLi"):
             stem = row[2].mark
             dots = [

@@ -31,12 +31,22 @@ def _feature(arr):
     return (mask.flatten() / 255.0).astype(np.float32), math.log((r - left) / (b - t))
 
 
-@lru_cache(maxsize=1)
-def templates():
+_BOLD_ITALIC = (
+    "arialbi.ttf",
+    "Arial Bold Italic.ttf",
+    "LiberationSans-BoldItalic.ttf",
+    "DejaVuSans-BoldOblique.ttf",
+)
+
+
+@lru_cache(maxsize=2)
+def templates(captions=False):
     labels = []
     features = []
     info = []
-    for family in FONTSETS:
+    for index, family in enumerate(FONTSETS):
+        if captions:
+            family = (*family, _BOLD_ITALIC[index])
         try:
             ImageFont.truetype(family[0], 128)
         except OSError:
@@ -46,7 +56,7 @@ def templates():
                 font = ImageFont.truetype(name, 128)
             except OSError:
                 continue
-            for char in SYMBOLS:
+            for char in SYMBOLS + ("#" if captions else ""):
                 im = Image.new("L", (224, 224))
                 ImageDraw.Draw(im).text((32, 160), char, font=font, fill=255, anchor="ls")
                 f = _feature(np.asarray(im))
@@ -90,24 +100,46 @@ class Glyph:
         return self.mark.mid
 
 
-def identify(mark, gray, factor, fs, *, letters=False):
+def identify(mark, gray, factor, fs, *, letters=False, captions=False):
     x, y = np.floor(mark.lo * factor + 0.09).astype(int)
     a, b = np.ceil(mark.hi * factor - 0.09).astype(int)
     if a - x < 1 or b - y < 1 or x < 0 or y < 0:
         return None
     part = gray[y:b, x:a]
+    if captions and mark.color not in ("#000000", "#FFFFFF"):
+        # Remove the soft coloured fringe left by print compression.
+        part = np.clip((part.astype(np.float32) - 64) * 2, 0, 255).astype(np.uint8)
     feat = _feature(part)
     if feat is None:
         return None
-    labels, samples, props = templates()
+    labels, samples, props = templates(captions)
     err = np.mean(np.abs(samples - feat[0]), axis=1)
     err += 0.19 * np.minimum(1.6, abs(props[:, 0] - feat[1]))
     ratio = mark.ext[1] / props[:, 1] / fs
-    err += np.minimum(0.35, 0.7 * np.minimum(abs(ratio - 1), abs(ratio - 0.75) + 0.04))
+    deviation = np.minimum(abs(ratio - 1), abs(ratio - 0.75) + 0.04)
+    if captions:
+        # Numbering and display type are frequently larger and bold italic.
+        # Keep this alternate size out of the chemical atom reader.
+        deviation = np.minimum(deviation, abs(ratio - 1.22) + 0.056)
+    err += np.minimum(0.35, 0.7 * deviation)
     if letters:
         err += np.array([0 if char.isalnum() or char == "-" else 0.15 for char, _ in labels])
     idx = int(np.argmin(err))
     char, face = labels[idx]
+    if captions and char == "P" and face in (0, 1) and err[idx] > 0.15:
+        # A nearly vertical lower leg of a sans-serif R may deviate
+        # from the local template. A P has no second stroke at its foot.
+        feet = feat[0].reshape(28, 28)[22:]
+        matches = [j for j, label in enumerate(labels) if label == ("R", face)]
+        if (
+            matches
+            and err[matches[0]] < err[idx] + 0.087
+            and feet[:, 17:].mean() > 0.34
+            and feet[:, :10].mean() > 0.35
+            and feet[:, 10:15].mean() < 0.19
+        ):
+            idx = matches[0]
+            char, face = labels[idx]
     _, _, bottom, left, _, advance = props[idx]
     size = ratio[idx] * fs
     baseline = mark.hi[1] - bottom * size

@@ -26,10 +26,86 @@ def colour(pixels):
     return "#" + "".join(f"{int(c):02X}" for c in rgb)
 
 
+def caption_palette(rgb, marks, factor):
+    """Group the dark, saturated cores of antialiased lettering.
+
+    Work only on free caption candidates, after chemical perception. A
+    JPEG can give the same blue heading ten subtly different colours,
+    which would break the row into ten disconnected text objects.
+    """
+    samples = []
+    for j, m in enumerate(marks):
+        x, y = np.floor(m.lo * factor + 0.09).astype(int)
+        r, b = np.ceil(m.hi * factor - 0.09).astype(int)
+        pix = rgb[y:b, x:r, :3].reshape(-1, 3)
+        if len(pix) < 4 or np.max(np.ptp(pix, axis=1)) < 55:
+            continue
+        dark = pix.min(axis=1)
+        core = pix[dark <= float(np.percentile(dark, 16)) + 2]
+        if len(core) < 3:
+            continue
+        tone = np.median(core, axis=0)
+        if np.ptp(tone) >= 55 and tone.min() < 122:
+            samples.append((j, tone))
+    if not samples:
+        return marks
+    colors = np.array([p for _, p in samples])
+    result = list(marks)
+    remaining = np.ones(len(colors), dtype=bool)
+    order = np.argsort(-np.ptp(colors, axis=1), kind="stable")
+    for i in order:
+        if not remaining[i]:
+            continue
+        group = remaining & (np.linalg.norm(colors - colors[i], axis=1) <= 46)
+        center = np.median(colors[group], axis=0)
+        group = remaining & (np.linalg.norm(colors - center, axis=1) <= 46)
+        if np.count_nonzero(group) >= 2:
+            value = "#" + "".join(f"{round(v):02X}" for v in np.median(colors[group], axis=0))
+            for k in np.flatnonzero(group):
+                j = samples[k][0]
+                result[j] = replace(result[j], color=value)
+        remaining[group] = False
+        remaining[i] = False
+    return result
+
+
 def colour_mark(rgb, p, mark):
     x, y = p.lo.astype(int)
     w, h = p.ext.astype(int)
     return replace(mark, color=colour(rgb[y : y + h, x : x + w][p.mask]))
+
+
+def background_spill(rgb, p, fs):
+    """Is this free caption blob indistinguishable from a bright gradient?"""
+    if max(p.ext) > 2.4 * fs:
+        return False
+    x, y = p.lo.astype(int)
+    w, h = p.ext.astype(int)
+    pix = rgb[y : y + h, x : x + w, :3][p.mask]
+    if not len(pix) or pix.min() < 105:
+        return False
+    center = np.median(pix, axis=0)
+    if np.ptp(center) < 85 or np.median(center) < 214:
+        return False
+    pad = max(4, round(fs * 0.18))
+    area = rgb[max(0, y - pad) : y + h + pad, max(0, x - pad) : x + w + pad, :3].reshape(-1, 3)
+    same = np.max(abs(area - center), axis=1) < 20
+    return np.count_nonzero(same) - len(pix) > 0.39 * (len(area) - len(pix))
+
+
+def _companion_tint(pixels):
+    """Return a dominant channel only if even the thin ink has stable hue."""
+    ink = pixels[np.min(pixels, axis=1) < 96].astype(float)
+    if len(ink) < 9:
+        return None
+    rgb = np.median(ink, axis=0)
+    channel = int(np.argmax(rgb))
+    if rgb[channel] < 145 or np.ptp(rgb) < 56:
+        return None
+    lead = ink[:, channel] - np.delete(ink, channel, axis=1).max(axis=1)
+    if (lead > 42).mean() < 0.84:
+        return None
+    return ("#FF0000", "#00FF00", "#0000FF")[channel]
 
 
 def tint(sk, rgb, parts, bond):
@@ -37,6 +113,8 @@ def tint(sk, rgb, parts, bond):
         if v.glyph is not None:
             p = parts[v.glyph]
             v.color = colour_mark(rgb, p, p.mark()).color
+    weak = []
+    anchors = set()
     for i, j, e in sk.links:
         a = sk.nodes[i].xy * bond
         b = sk.nodes[j].xy * bond
@@ -48,7 +126,17 @@ def tint(sk, rgb, parts, bond):
             a + (b - a) * t[:, None, None] + perp(unit(b - a)) * offset[None, :, None] * bond
         ).reshape(-1, 2)
         xy = xy.astype(int).clip(0, np.array(rgb.shape[1::-1]) - 1)
-        e.color = colour(rgb[xy[:, 1], xy[:, 0]])
+        pixels = rgb[xy[:, 1], xy[:, 0]]
+        e.color = colour(pixels)
+        if e.kind == "wedge":
+            anchors.add(e.color)
+        elif e.kind == "hash" and e.color == "#000000":
+            weak.append((e, _companion_tint(pixels)))
+    # Thin hatches are easily desaturated by printing. Use only a strong
+    # hue already visible in a solid wedge of this same drawing.
+    for e, tone in weak:
+        if tone and tone in anchors:
+            e.color = tone
 
 
 def paired_arrows(p, bond, dims, factor):
@@ -142,12 +230,12 @@ def dashed_frames(parts, bond, dims, factor):
             pitch = np.median(step)
             # Letter descenders can obscure a few dashes. Require
             # the remaining ink to be in phase on both sides.
-            strides = np.maximum(1, np.rint(step/max(pitch,1e-6)))
+            strides = np.maximum(1, np.rint(step / max(pitch, 1e-6)))
             return (
                 np.ptp(x) > (3.5 if axis == 0 else 2.35) * bond
                 and 0.102 * bond < np.median(np.diff(x)) < 0.64 * bond
-                and strides.sum() <= 1.12*len(x)
-                and np.std(step/strides) < 0.16 * pitch
+                and strides.sum() <= 1.12 * len(x)
+                and np.std(step / strides) < 0.16 * pitch
             )
 
         for r in runs:

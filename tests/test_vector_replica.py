@@ -203,13 +203,20 @@ def notation():
     return entries, page, _bracket(doc, specs, 0.61), specs
 
 
-@pytest.mark.parametrize("fault", ["count", "position", "bond", "member", "connectivity"])
+@pytest.mark.parametrize(
+    "fault", ["count", "position", "bond", "member", "connectivity", "printed", "absent"]
+)
 def test_reexpand_saved_group_and_check_every_membership(fault):
     _, _, data, specs = notation()
     assert _check_groups(data, specs, ["CCCCCCC"]) == 1
     root = ET.fromstring(data)
     if fault == "count":
         root.find(".//bracketedgroup").set("RepeatCount", "3")
+    if fault == "printed":
+        root.find(".//graphic/objecttag/t/s").text = "7"
+    if fault == "absent":
+        tag = root.find(".//graphic/objecttag")
+        tag.remove(tag.find("t"))
     if fault == "position":
         root.find(".//graphic").set("BoundingBox", "2 2 2 2")
     if fault == "member":
@@ -467,3 +474,227 @@ def test_ammonium_adduct_needs_one_extra_n_and_four_h(tmp_path, smiles, ion_form
     assert rows[0]["match"] and rows[0]["predicted_formula"] == ion_formula
     assert rows[0]["drawn_formula"] == neutral
     assert not rows[1]["match"]
+
+
+@pytest.mark.parametrize("angle", [0, 0.64, 1.57, 2.3])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_long_hatched_bond_keeps_the_distal_bars_and_the_attached_ester(angle, reverse):
+    from types import SimpleNamespace
+
+    from molquill.ink import full_hatches, perp
+    from molquill.vectors import _dangling_text
+
+    axis = np.asarray([np.cos(angle), np.sin(angle)])
+    start = np.array([2.0, 3.0])
+    strokes = []
+    for i in range(10):
+        p = start + (0.2 + i * 0.17) * axis
+        d = perp(axis) * (0.028 + 0.008 * i)
+        strokes.append(PathMark(i, np.array([p - d, p + d]), "#101010", False, 0.06))
+    if reverse:
+        strokes.reverse()
+    marks, used = full_hatches(strokes)
+    assert used == set(range(10)) and len(marks) == 1 and marks[0].kind == "hash"
+    assert np.allclose(marks[0].a, start) and np.allclose(marks[0].b, start + 1.76 * axis)
+    # If a future parser loses two bars, the independent guard must
+    # still find the ester. Reading the candidate twice cannot do this.
+    p = start + 2.14 * axis
+    token = [
+        SimpleNamespace(
+            char=c, pos=p + 0.37 * j * perp(axis), mark=SimpleNamespace(idx=20 + j, ext=[0.3, 0.52])
+        )
+        for j, c in enumerate("CO2Me")
+    ]
+    nodes = [dict(label="C", degree=4, xy=start), dict(label="C", degree=1, xy=start + 1.41 * axis)]
+    row = {
+        "trace": {
+            "vertices": nodes,
+            "bonds": [{"from": 0, "to": 1, "kind": "hash", "paths": list(range(8))}],
+        }
+    }
+    hits = _dangling_text([token], 0.68, 1, [row])
+    assert len(hits) == 1 and hits[0]["text"] == "CO2Me"
+    nodes[1].update(label="CO2Me", xy=p)
+    assert not _dangling_text([token], 0.68, 1, [row])
+
+
+def test_parallel_and_tapered_strokes_are_not_repeated_ring_edges():
+    from molquill.inkgraph import _overprinted
+
+    def edge(i, a, b, y=0, kind="plain"):
+        return Stroke((i,), np.array([a, y]), np.array([b, y]), "#000000", 0.05, 0.05, kind)
+
+    source = [
+        edge(1, 0, 1),
+        edge(2, 0.87, 0.08),
+        edge(3, 0.12, 0.91, 0.18),
+        edge(4, 0.1, 0.9, 0, "wedge"),
+    ]
+    notes = []
+    out = _overprinted(source, notes)
+    assert [e.ids for e in out] == [(1, 2), (3,), (4,)] and len(notes) == 1
+
+
+def test_an_acute_angle_exocyclic_double_bond_needs_two_connected_strokes():
+    from molquill.ink import merge_orders
+    from molquill.inkfeatures import centre_terminal_pairs
+
+    def edge(i, x, y, w, z):
+        return Stroke((i,), np.array([x, y]), np.array([w, z]), "#111111", 0.04, 0.04)
+
+    outlines = [edge(0, 1.10, -0.09, -0.19, -0.09), edge(1, 1.10, 0.09, 0.0, 0.09)]
+    anchor = [edge(2, 0, 0, -0.6, -0.8), edge(3, 0, 0, 0.88, 0.48)]
+    raw = {e.ids[0]: e for e in outlines + anchor}
+    for tails in (anchor[:1], anchor):
+        source = merge_orders(outlines + tails)
+        notes = []
+        centre_terminal_pairs(source, [], raw, notes)
+        assert (source[-1].double == "center") == bool(notes) == (len(tails) == 2)
+        if notes:
+            assert np.allclose(source[-1].a, [0, 0]) and np.allclose(source[-1].b, [1.1, 0])
+
+
+def test_split_two_adjacent_wedge_labels_but_keep_the_same_solvent_intact():
+    from types import SimpleNamespace
+
+    from molquill.inkgraph import _separate_termini
+
+    gs = [
+        SimpleNamespace(char=c, pos=np.array([i * 0.45, 0.0]), score=0.02)
+        for i, c in enumerate("MeOH")
+    ]
+    bonds = [
+        Stroke((j,), np.array([x, 1.0]), np.array([x, 0.35]), "#000000", 0.05, 0.18, typ)
+        for j, (x, typ) in enumerate([(0.0, "wedge"), (0.9, "hash")])
+    ]
+    assert _separate_termini(gs, bonds)
+    assert not _separate_termini(gs, bonds[:1])
+    assert not _separate_termini(gs, [])
+    gs[1].score = 0.24
+    assert not _separate_termini(gs, bonds)
+
+
+def test_two_retro_shafts_and_a_matching_tip_are_graphical_only():
+    from molquill.inktext import retro_rules
+
+    rows = [[[2.8, 6.8], [3, 7], [3.2, 6.8]], [[2.9, 1], [2.9, 6.9]], [[3.1, 1], [3.1, 6.9]]]
+    marks = [PathMark(i, np.asarray(p), "#000000", False, 0.06) for i, p in enumerate(rows)]
+    dims = np.array([10, 10])
+    assert not list(retro_rules(marks[:2], dims, 1, set()))
+    lines = list(retro_rules(marks, dims, 1, set()))
+    assert len(lines) == 4 and all(v.kind == "rule" for v, _ in lines)
+    assert {i for _, paths in lines for i in paths} == {0, 1, 2}
+
+
+def test_terminal_zinc_chloride_has_two_explicit_neighbors():
+    from molquill.abbreviations import PATTERNS
+
+    g = Chem.MolFromSmiles("CC" + PATTERNS["ZnCl"])
+    assert g.HasSubstructMatch(Chem.MolFromSmarts("[CH3]-[CH2]-[Zn]-[Cl]"))
+    assert all(not a.GetNumRadicalElectrons() and not a.GetFormalCharge() for a in g.GetAtoms())
+    assert g.GetAtomWithIdx(2).GetDegree() == 2
+
+
+def test_condition_after_a_full_length_bond_never_swallows_an_unattached_group():
+    from molquill.vectors import _printed_condition
+
+    hit = dict(vertex=1, text="DCC", path=18, advance_bonds=0.62)
+    edge = {"from": 0, "to": 1, "kind": "plain", "double": None}
+    row = {"trace": {"vertices": [{"xy": [1.0, 0.0]}, {"xy": [1.0, 1.0]}], "bonds": [edge]}}
+    ctx = {"caption_candidates": [{"origin": 16, "caption": {"text": "DCC, DMAP"}}]}
+    assert _printed_condition(hit, row, ctx)
+    assert not _printed_condition(hit, row, {})
+    assert not _printed_condition({**hit, "text": "COOEt"}, row, ctx)
+    assert not _printed_condition({**hit, "advance_bonds": 0.38}, row, ctx)
+    edge["kind"] = "wedge"
+    assert not _printed_condition(hit, row, ctx)
+
+
+def test_round_atom_mark_requires_both_circle_outlines_and_a_carbon_site():
+    from molquill.inktext import site_highlights
+
+    xy = np.array([[0, 2], [-2, 0], [0, -2], [2, 0]]) + 40
+    shapes = [PathMark(i, xy, "#5599EE", True, w) for i, w in enumerate([0.0, 0.45])]
+    dim = np.array([100, 100])
+    site = {"xy": [4.0, 4.0], "label": "C", "degree": 2}
+    records = [dict(trace=dict(vertices=[site]))]
+    assert not list(site_highlights(shapes[:1], records, dim, 10))
+    disc, ids, loc = next(site_highlights(shapes, records, dim, 10))
+    assert ids == {0, 1} and loc["vertex"] == 0 and disc.kind == "disc"
+    site.update(label="O")
+    assert not list(site_highlights(shapes, records, dim, 10))
+
+
+def test_chemical_ratio_equals_requires_aligned_outlines():
+    from molquill.glyphs import Glyph
+    from molquill.inktext import _equal_signs
+
+    def char(ch, x, y, i):
+        xy = np.array([[x, y], [x + 0.48, y], [x + 0.48, y + 0.07], [x, y + 0.07]])
+        return Glyph(ch, 0, PathMark(i, xy, "#000000", False, 0), 0.04, 1.0, 1.3, x, x + 0.5)
+
+    digit = char("5", 1, 0.96, 0)
+    top = char("-", 0.32, 0.88, 1)
+    bottom = char("−", 0.32, 1.09, 2)
+    assert [g.char for g in _equal_signs([digit, bottom, top], 1)] == ["5", "="]
+    assert len(_equal_signs([top, bottom], 1)) == 2
+    assert len(_equal_signs([digit, top, char("-", 0.96, 0.88, 3)], 1)) == 3
+
+
+def test_orthogonal_dividers_and_shaft_tail_are_graphics_only():
+    from molquill.inktext import orthogonal_rules
+    from molquill.schema import Vector
+
+    dims = np.array([320.0, 240.0])
+    shaft = Vector(start=[0.25, 0.50], end=[0.6, 0.5], line_width=0.5)
+    found = [(shaft, {81, 82})]
+
+    def rect(index, x, y, w, h):
+        xy = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+        return PathMark(index, np.array(xy, dtype=float), "#000000", False, 0)
+
+    tail = rect(1, 80.7, 68.0, 0.5, 52.3)
+    divider = [rect(2, 129.3, 35, 1.4, 61), rect(3, 130, 95.3, 150, 1.4)]
+    output = list(orthogonal_rules([tail, *divider], dims, 10.0, found))
+    assert [ids for v, ids in output if v.kind == "rule"] == [{1}, {2}, {3}]
+    assert all(not v.reactants and not v.products for v, _ in output)
+    # A short bond, a detached rule, an ambiguous pair and a tapered sliver must not qualify.
+    stray = rect(4, 84.2, 60, 0.50, 60)
+    short = rect(5, 80, 110, 0.50, 10)
+    taper = rect(6, 80, 70, 0.5, 50)
+    taper.xy[1, 0] += 0.25
+    for marks in ([stray, short, taper], [tail, rect(7, 79.75, 120, 0.5, 50)], divider[:1]):
+        assert not list(orthogonal_rules(marks, dims, 10.0, found))
+    assert not list(orthogonal_rules([tail, *divider], dims, 10.0, found + output))
+
+
+def test_return_arrow_needs_two_unique_matching_turns():
+    from molquill.inktext import return_rules
+    from molquill.schema import Vector
+
+    dims = np.array([100.0, 100.0])
+    shaft = Vector(start=[0.7, 0.8], end=[0.5, 0.8], line_width=0.4)
+    found = [(shaft, {20, 21})]
+
+    def stroke(index, x, y, dx, dy, color="#000000"):
+        offset = np.array([-dy, dx]) * 0.2 / np.hypot(dx, dy)
+        a = np.array([x, y])
+        b = a + np.array([dx, dy])
+        return PathMark(
+            index, np.array([a + offset, b + offset, b - offset, a - offset]), color, False, 0
+        )
+
+    middle = stroke(1, 70, 80, 0, -35)
+    tail = stroke(2, 70, 45, -54, 0)
+    marks = [middle, tail]
+    rules = list(return_rules(marks, dims, 10, found))
+    assert [ids for rule, ids in rules if rule.kind == "rule"] == [{1}, {2}]
+    assert not list(return_rules(marks, dims, 10, found + rules))
+    for sample in (
+        [middle],
+        [middle, stroke(3, 70, 45, 25, 0)],
+        [middle, stroke(4, 70, 45, -34, 0, "#336699")],
+        [middle, stroke(5, 69, 45, -23, 0)],
+        [*marks, stroke(6, 70, 45, -36, 0)],
+    ):
+        assert not list(return_rules(sample, dims, 10, found))

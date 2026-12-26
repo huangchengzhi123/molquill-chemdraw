@@ -373,6 +373,56 @@ def occluded_hydrogens(lines, part, labels, width, notes):
             break
 
 
+def centre_terminal_pairs(lines, labels, raw, notes):
+    """Recover a terminal C=C when one offset flank extends into a tight ring angle.
+
+    Two untouched bonds must already define the joint on the centre line.
+    The distal tips must be flush and free of labels and other inked bonds.
+    """
+    for i, e in enumerate(lines):
+        if e.kind != "plain" or e.double not in ("left", "right") or len(e.ids) != 2:
+            continue
+        r, s = (raw.get(k) for k in e.ids)
+        if (
+            not r
+            or not s
+            or not (0.92 < s.length < r.length < 1.53 and 0.095 < r.length - s.length < 0.31)
+        ):
+            continue
+        if abs(r.u @ s.u) < 0.9996 or not 0.13 < abs((s.mid - r.mid) @ perp(r.u)) < 0.23:
+            continue
+        for base, tip in ((r.a, r.b), (r.b, r.a)):
+            u = unit(tip - base)
+            far = max((s.a, s.b), key=lambda a: a @ u)
+            if abs((far - tip) @ u) > 0.025:
+                continue
+            end = (tip + far) / 2
+            if any(norm(n.xy - end) < 0.52 for n in labels):
+                continue
+            candidates = []
+            occupied = False
+            for q in lines:
+                if e is q:
+                    continue
+                for pt in (q.a, q.b):
+                    if norm(pt - end) < 0.24:
+                        occupied = True
+                    if (
+                        norm(pt - base) < 0.43
+                        and 0.83 < (end - pt) @ u < 1.31
+                        and abs((end - pt) @ perp(u)) < 0.055
+                    ):
+                        candidates.append((q, pt))
+            if occupied or len(candidates) != 2:
+                continue
+            (p, x), (q, y) = candidates
+            if p is q or norm(x - y) > 0.10 or abs(p.u @ q.u) > 0.98:
+                continue
+            lines[i] = replace(e, a=(x + y) / 2, b=end, double="center")
+            notes.append(f"Review terminal double bond {e.ids[0]} at the acute joint.")
+            break
+
+
 def overrun(lines, labels, notes):
     """Trim a mitred carbonyl where one flank runs along an existing bond."""
     for i, e in enumerate(lines):

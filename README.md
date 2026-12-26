@@ -14,6 +14,10 @@ Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. 
 
 ## Get started
 
+**Development version 0.4.0** adds numbered automatic reconstruction and a local stereo viewer. The download links below point to the earlier public version.
+
+The four schemes that needed assistance in 0.3.1 now run from the PDF and scheme number alone. All 33 concrete positions matched their references. Across 69 selected schemes and figures from 67 papers, 608/608 positions matched connectivity and bond order and 586/608 matched the full isomeric graph. **22 positions remain disputed.** In the last three unfamiliar schemes, the first attempt exported two and matched 21 of 26 positions. Supporting separate oxygen substituent rows brought the rerun to 26/26. Read the [initial results, source conflicts and scope of the development reruns](skills/molquill-chemdraw/references/paper.md#validation-on-published-schemes).
+
 **[Release 0.3.1](https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1)** supports outlined PDF diagrams, assisted tracing, explicit repeat expansion, a checked bracketed companion and formula cross-checks.
 
 [Source with installer](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1-source.zip) · [Standalone Skill](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/molquill-chemdraw-0.3.1.zip) · [Checksums](https://huangchengzhi123.github.io/molquill-chemdraw/downloads/SHA256SUMS-0.3.1.txt)
@@ -22,7 +26,7 @@ Ask an AI assistant to draw a molecule, compare a series or lay out a reaction. 
 
 Slide between the original artwork and the export from a CDX reopened in ChemDraw. Zoom both drawings together, inspect the two-colour overlay or the one-pixel difference map, and download credited editable examples. Try the [colour-coded hexacycle](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=04#lab), the [sugar rings with added stereo assignments](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=07&view=pair#lab) and the [two repeat representations](https://huangchengzhi123.github.io/molquill-chemdraw/?lang=en&scheme=13&notation=1#lab).
 
-Fourteen complete schemes and one excerpt contain 111 structure occurrences. After fixes, 11 of 13 vector cases exported automatically on rerun. Two more vector cases and two raster cases needed extra manual input. The gallery shows reviewed drawings. Their mean stroke F1 of 94.9% (one-pixel tolerance) measures visual similarity on this set. Check connectivity, stereochemistry and arrows before reuse.
+The online gallery uses 0.3.1. Fourteen complete schemes and one excerpt contain 111 structure occurrences. After fixes, 11 of 13 vector cases exported automatically on rerun. Two more vector cases and two raster cases needed extra manual input. The gallery shows reviewed drawings. Their mean stroke F1 of 94.9% (one-pixel tolerance) measures visual similarity on this set. Check connectivity, stereochemistry and arrows before reuse.
 
 [Individual credits and licences](https://huangchengzhi123.github.io/molquill-chemdraw/sources.html) apply to the paper artwork and derivatives, distributed separately from the MIT code. Cases 10 and 11 are for noncommercial use only.
 
@@ -106,7 +110,25 @@ Review `recognition.json` and `review.html`. In the example, both molecular grap
 
 ### Reconstruct a complex scheme
 
-Look for editable attachments first. Where bonds and letters are vector outlines, select the complete diagram using fractions of the page from the upper left. Replace the example page and coordinates with the crop you checked.
+Check for an editable attachment first. To test automatic recognition, supply the printed number or a clean image without an answer map. Choose one command.
+
+```sh
+molquill replicate --input paper.pdf --scheme 3 --dpi 720 --out route
+molquill replicate --input paper.pdf --figure 4 --dpi 720 --out fig4
+molquill replicate --input scheme.png --auto --out route-image
+```
+
+Open `review.html` for the whole drawing and `stereo.html` for each site. Inspect inside-angle wedges, interrupted tapers, cages, wavy marks, printed descriptors and ± labels. A printed racemate can show one hand. The SDF field `MQ_STEREO_SCOPE` flags linked records for review. Check legends, reagents and insets for omissions. If a second sheet is present, inspect `variant-2` independently and count shared structures once.
+
+Read `MQ_VARIANT` and `MQ_STEREO_REVIEW` on exported SDF records. The `stereo_review` list in `check` and `crosscheck` keeps printed-label conflicts visible, even when the comparison graph agrees. Open site links from the original drawing folder.
+
+For a disposable test, run `python -B skills/molquill-chemdraw/scripts/trial.py replicate --input paper.pdf --scheme 3` from the repository root. Omit `--out`. Trials default to portable rendering. Add `--engine native` for a ChemDraw CDX check. Add `--verify-sdf` to test in-memory SDF transfer for all sheets. For [independent evidence](skills/molquill-chemdraw/references/paper.md#independent-evidence), supply `--against main.json` and optionally `--against-variant second.json`. `coverage` separates graph comparisons from file readback.
+
+For repeated structures, the corresponding-site filter in `stereo.html` links uniquely mapped centres. It distinguishes a local inversion from a missing assignment without filling in unknowns. For example, [Scheme 8](https://www.beilstein-journals.org/bjoc/articles/10/15) shows a pair of C9 epimers. Open an available `review` link under `bond_order_check` to see a changed bond highlighted on both images. An endocyclic alkene and an exocyclic methylene can share a formula, as illustrated by [case 66](skills/molquill-chemdraw/references/paper.md#checking-the-identity-behind-a-drawing). Trials return the diagnostic indices without retaining the images.
+
+### Select a crop manually
+
+Where bonds and letters are vector outlines, select the complete diagram using fractions of the page from the upper left. Replace the example page and coordinates with the crop you checked.
 
 ```sh
 molquill replicate --input paper.pdf --vector --page 3 --box 0.10 0.12 0.91 0.43 --dpi 720 --out draft
@@ -117,7 +139,7 @@ For a raster scan open `landmarks.html` from a scan bundle. Mark the visible ato
 
 Use `review.html` to check congested groups, carbonyls, short stereobonds, negative signs and multirow arrows. Supported repeat units appear in full. On Windows with ChemDraw, run `molquill notation draft --out typeset` to create a checked bracketed companion. Use the explicit drawing for data transfer. See the [reconstruction guide](skills/molquill-chemdraw/references/paper.md).
 
-Use `molquill exchange draft --out records` to write and read back an explicit SDF. Avoid direct MOL export of bracketed repeats. Overlapping copies can reverse E/Z. To compare formulas, selected ions or InChIKeys, prepare [an evidence file](skills/molquill-chemdraw/references/paper.md#independent-evidence) and run `molquill crosscheck draft --against evidence.json`. It reports discrepancies and leaves the drawing intact.
+Use `molquill exchange draft --out records` to write and read back an explicit SDF. Avoid direct MOL export of bracketed repeats. Overlapping copies can reverse E/Z. To compare formulas, selected ions, InChIKeys, independent isomeric SMILES or complete XYZ geometries, prepare [an evidence file](skills/molquill-chemdraw/references/paper.md#independent-evidence) and run `molquill crosscheck draft --against evidence.json`. It reports discrepancies and leaves the drawing intact.
 
 ### Restore labels and arrows
 

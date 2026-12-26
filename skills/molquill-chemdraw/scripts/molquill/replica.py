@@ -3,7 +3,6 @@
 import io
 import itertools
 import math
-import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import Annotated, Literal
@@ -21,6 +20,7 @@ from .compare import align, compare_images, html
 from .geometry import _edges, _quality, _rotate
 from .pipeline import check_folder, draw, json_bytes, plan
 from .schema import Canvas, Caption, Figure, Input, Item, OneLine, Point, Pose, Spec, Style, Vector
+from .scratch import temporary
 from .typeset import caption_runs, text_width
 from .vectorfit import letter_scale, refine
 from .verify import Mismatch
@@ -945,12 +945,15 @@ def _replicate_captured(src, out, recipe, c, engine, resolution, tolerance, *, c
                 label += " 虚线双键已分成环内和环外两页。未指定 a/b 对应关系，共用结构只计一次。"
             elif variant:
                 label += f" 共用骨架按第 {choice + 1} 行展开，青色标明当前取代基。两张图中的共用产物请勿重复计数。"
+            generic_count = sum("symbolic_smiles" in a for a in route.get("annotation_only", []))
+            if generic_count:
+                label += f" 另有 {generic_count} 个含 R 基的通式，只作图形保留。逐中心核对页可查看通式中的楔键。"
             if any(row.get("chair_projection") for row in records):
                 label += " 部分构型按环的透视画法推断，未独立确证。"
         if recipe.method == "landmarks":
             label = "位图辅助稿。原子和标签来自标点，程序据笔画估计连接。请核对每根键、手性和文字。"
         state = "review-required"
-    with tempfile.TemporaryDirectory(prefix="mq-replica-") as td:
+    with temporary(prefix="mq-replica-") as td:
         folder = Path(td) / "bundle"
         try:
             result = draw(figure, folder, engine, resolution)
@@ -993,6 +996,11 @@ def _replicate_captured(src, out, recipe, c, engine, resolution, tolerance, *, c
             )
             result["stereochemistry"] = evidence_map["counts"]
         report["warnings"].append(evidence["warning"])
+        if vector and route.get("racemate_positions"):
+            result["racemate_positions"] = route["racemate_positions"]
+            report["warnings"].append(
+                "A racemate label is associated with a single drawn hand. Verify the caption and do not infer enantiopurity."
+            )
         if any(row.get("chair_projection") for row in records):
             report["warnings"].append(
                 "Added provisional stereobonds from a perspective drawing. "
@@ -1006,11 +1014,19 @@ def _replicate_captured(src, out, recipe, c, engine, resolution, tolerance, *, c
             report["warnings"].append(
                 "A wedge is inside the smaller angle of two bonds at an acyclic stereocentre. Check the assigned configuration independently (IUPAC ST-1.2.3)."
             )
+        if any(
+            q.get("split_paths")
+            for r in records
+            for q in r.get("stereo_audit", {}).get("sites", [])
+        ):
+            report["warnings"].append(
+                "A split outline next to an alkyne was read as a provisional wedge. Inspect the independent site evidence and SI."
+            )
         if vector and route.get("warnings"):
             report["warnings"].extend(route["warnings"])
         if vector and route.get("no_reaction_line_indices"):
             report["warnings"].append(
-                "Crossed-out arrow with a negative result. Exclude it from productive steps. "
+                "Crossed-out or barred arrow. Exclude it from productive steps. "
                 "See no_reaction_line_indices in recognition.json."
             )
         if vector and route.get("curved_annotation_count"):

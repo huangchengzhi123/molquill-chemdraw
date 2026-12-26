@@ -150,10 +150,138 @@ def _imine_hydrogens(mol):
     return Chem.AddHs(mol, onlyOnAtoms=add) if add else mol
 
 
+def _mirror_match(mol, observed):
+    """Reverse every assigned tetrahedron together. Alkene geometry must stay fixed."""
+    flipped = Chem.Mol(mol)
+    count = 0
+    for atom in flipped.GetAtoms():
+        if atom.GetChiralTag() in (
+            Chem.ChiralType.CHI_TETRAHEDRAL_CW,
+            Chem.ChiralType.CHI_TETRAHEDRAL_CCW,
+        ):
+            atom.InvertChirality()
+            count += 1
+    if not count:
+        return False
+    Chem.AssignStereochemistry(flipped, cleanIt=True, force=True)
+    return Chem.MolToSmiles(flipped) == observed
+
+
+def _bond_order_check(a, b):
+    """Explain a failed graph match without treating tautomers as equivalent.
+
+    Match vertex attributes and adjacency without pi bonds. Enumerate mappings
+    only on equal graphs. Refuse to localize an edit if several minimal sets tie.
+    """
+    from rdkit.Chem import rdMolDescriptors
+
+    if a.GetNumAtoms() != b.GetNumAtoms() or a.GetNumBonds() != b.GetNumBonds():
+        return None
+
+    def topology(mol):
+        # Isotope indices here are internal equality classes, confined to
+        # this untyped copy. The source atoms and isotope data never change.
+        result = Chem.RWMol()
+        terminals = Counter()
+        for atom in mol.GetAtoms():
+            label = (
+                atom.GetAtomicNum(),
+                atom.GetIsotope(),
+                atom.GetFormalCharge(),
+                atom.GetNumRadicalElectrons(),
+                atom.GetTotalValence(),
+                atom.GetIsAromatic(),
+            )
+            if atom.GetDegree() == 1:
+                parent = atom.GetNeighbors()[0]
+                if parent.GetDegree() == parent.GetTotalValence():
+                    # A saturated parent must have single bonds in every
+                    # permitted mapping. Interchanging identical terminal
+                    # neighbours (e.g. methyls on silicon) can never change
+                    # an edited bond. Keep one of those permutations.
+                    key = parent.GetIdx(), label
+                    terminals[key] += 1
+                    label += (terminals[key],)
+            node = Chem.Atom(atom.GetAtomicNum())
+            node.SetIsotope(classes.setdefault(label, len(classes) + 1))
+            node.SetNoImplicit(True)
+            result.AddAtom(node)
+        for link in mol.GetBonds():
+            if link.GetBondType() not in allowed:
+                return None
+            result.AddBond(link.GetBeginAtomIdx(), link.GetEndAtomIdx(), Chem.BondType.SINGLE)
+        result.UpdatePropertyCache(strict=False)
+        return result
+
+    classes = {}
+    allowed = {
+        Chem.BondType.SINGLE,
+        Chem.BondType.DOUBLE,
+        Chem.BondType.TRIPLE,
+        Chem.BondType.AROMATIC,
+    }
+    left, right = topology(a), topology(b)
+    if left is None or right is None or Chem.MolToSmiles(left) != Chem.MolToSmiles(right):
+        return None
+    fits = right.GetSubstructMatches(left, uniquify=False, maxMatches=513)
+    if not fits or len(fits) > 512:
+        return None
+    first, second = [
+        {
+            tuple(
+                sorted((edge.GetBeginAtomIdx(), edge.GetEndAtomIdx()))
+            ): edge.GetBondTypeAsDouble()
+            for edge in mol.GetBonds()
+        }
+        for mol in (a, b)
+    ]
+    best = set()
+    minimum = len(first) + 1
+    for perm in fits:
+        edits = []
+        for pair, order in first.items():
+            x, y = pair
+            other = tuple(sorted((perm[x], perm[y])))
+            value = second[other]
+            if order != value:
+                if 1.5 in (order, value):
+                    break
+                edits.append((pair, other, int(order), int(value)))
+        else:
+            if not edits:
+                return None
+            if len(edits) < minimum:
+                best.clear()
+                minimum = len(edits)
+            if len(edits) == minimum:
+                best.add(tuple(sorted(edits)))
+    if not best:
+        return None
+    result = {
+        "same_formula": rdMolDescriptors.CalcMolFormula(a) == rdMolDescriptors.CalcMolFormula(b),
+        "minimum_changed_bonds": minimum,
+        "ambiguous": len(best) != 1,
+        "index_basis": "Zero-based atom indices in each side's own canonical SMILES.",
+        "review": "Shared atom adjacency. Check bond orders, proton placement and source identity. Stereo agreement has not been established.",
+    }
+    if len(best) == 1:
+        result["changes"] = [
+            {
+                "reference_atoms": list(i),
+                "observed_atoms": list(j),
+                "expected_order": r,
+                "observed_order": s,
+            }
+            for i, j, r, s in next(iter(best))
+        ]
+    return result
+
+
 def difference(reference, observed):
     """Compare whole stereo graphs first. Assignment diagnostics are secondary."""
     a, b = (_molecule(t) for t in (reference, observed))
     ref, obs = map(Chem.MolToSmiles, (a, b))
+    mirror = ref != obs and _mirror_match(a, obs)
     if ref != obs and any(
         atom.GetAtomicNum() == 1 and atom.GetIsotope() == 0 for m in (a, b) for atom in m.GetAtoms()
     ):
@@ -177,8 +305,21 @@ def difference(reference, observed):
             out[side + "_short_bridges"] = bridges
     if not same:
         out["issue"] = "connectivity, bond order, isotope or charge"
+        if order_check := _bond_order_check(a, b):
+            out["bond_order_check"] = order_check
         return out
     known = positions(a)
+    if mirror:
+        partial = any(q is None for q in known.values())
+        out["mirror"] = {
+            "assigned_tetrahedra": out["reference_marks"]["tetrahedral_specified"],
+            "incomplete": partial,
+            "review": (
+                "Reversing every assigned tetrahedron matches the other graph. "
+                "Unspecified sites remain unknown. Check the source hand and ECD model. "
+                "This comparison fails absolute agreement."
+            ),
+        }
     if ref == obs:
         out["counts"], out["changes"] = _against(known, known)
         return out
@@ -197,8 +338,8 @@ def difference(reference, observed):
         for i, j in enumerate(permutation):
             order[j] = i
         counts, changes = _against(known, positions(b, order))
-        alternatives.append((len(changes), counts, changes))
-    n, counts, changes = min(alternatives, key=lambda row: row[0])
+        alternatives.append((len(changes), counts, changes, permutation))
+    n, counts, changes, _ = min(alternatives, key=lambda row: row[0])
     if n == 0:
         out["issue"] = "stereochemical difference outside local parity audit"
         return out
@@ -206,6 +347,29 @@ def difference(reference, observed):
         issue="stereochemistry",
         counts=counts,
         changes=changes,
-        ambiguous_positions=any(z != changes for size, _, z in alternatives if size == n),
+        ambiguous_positions=any(z != changes for size, _, z, _ in alternatives if size == n),
     )
+    if not out["ambiguous_positions"]:
+        # The same site on the reference can map to two different drawn
+        # atoms. Never link to a single location when the fit is tied.
+        for change in changes:
+            possible = {
+                tuple(sorted(perm[i] for i in change["reference_atoms"]))
+                for size, _, _, perm in alternatives
+                if size == n
+            }
+            if len(possible) == 1:
+                change["observed_atoms"] = list(next(iter(possible)))
+            else:
+                change["ambiguous_observed_atoms"] = True
+        changed = {c["reference_atoms"][0] for c in changes if c["type"] == "tetrahedral"}
+        for bridge in out.get("expected_short_bridges", []):
+            if affected := sorted(changed.intersection(bridge["ends"])):
+                out.setdefault("bridge_changes", []).append(
+                    {
+                        "reference_ends": bridge["ends"],
+                        "changed_ends": affected,
+                        "review": "Check both bridgeheads by local path order. CIP priority may change with substitution.",
+                    }
+                )
     return out

@@ -82,7 +82,7 @@ def split_aligned(part, raw, width, notes):
     sides = [e for e in raw.values() if e and 0.85 < e.length < 1.18 and max(e.w0, e.w1) < 0.09]
     for m in tails:
         for i in range(8):
-            p, q, r, s = np.roll(m.xy if i < 4 else m.xy[::-1], -(i%4), axis=0)
+            p, q, r, s = np.roll(m.xy if i < 4 else m.xy[::-1], -(i % 4), axis=0)
             tip = (r + s) * 0.5
             v = unit(tip - q)
             if not (
@@ -123,7 +123,13 @@ def split_aligned(part, raw, width, notes):
                 continue
             raw[m.idx] = Stroke((m.idx,), centre, tip, m.color, width, width)
             raw[wedge.idx] = Stroke(
-                (wedge.idx,), near, centre, m.color, width, max(0.168, float(flare))
+                (wedge.idx,),
+                near,
+                centre,
+                m.color,
+                width,
+                max(0.168, float(flare)),
+                split_outline=m.idx,
             )
             notes.append(
                 f"Provisional wedge at split contour {m.idx}. Check stereobond, alkyne and mixture in the source."

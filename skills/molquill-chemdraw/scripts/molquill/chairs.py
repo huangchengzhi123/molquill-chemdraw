@@ -77,14 +77,20 @@ def foreground(sketch):
     xy = np.array([n.xy for n in sketch.nodes])
     result = {}
     for cycle in Chem.GetSymmSSSR(rw):
-        if len(cycle)==5 and sorted(sketch.nodes[i].label for i in cycle)==["C"]*4+["O"]:
+        if len(cycle) == 5 and sorted(sketch.nodes[i].label for i in cycle) == ["C"] * 4 + ["O"]:
             ring = _haworth(list(cycle), sketch.nodes, xy)
             if ring:
-                edges=[links[frozenset((a,b))]for a,b in zip(ring,ring[1:]+ring[:1],strict=True)]
-                if (not any(e.double for a,b,e in edges)
-                    and [e.kind for _,_,e in edges]==["wedge","bold","wedge","plain","plain"]
-                    and edges[0][0]==ring[0] and edges[2][0]==ring[3]):
-                    result[frozenset(ring)] = [e.ids[0] for _,_,e in edges[:3]]
+                edges = [
+                    links[frozenset((a, b))] for a, b in zip(ring, ring[1:] + ring[:1], strict=True)
+                ]
+                if (
+                    not any(e.double for a, b, e in edges)
+                    and [e.kind for _, _, e in edges]
+                    == ["wedge", "bold", "wedge", "plain", "plain"]
+                    and edges[0][0] == ring[0]
+                    and edges[2][0] == ring[3]
+                ):
+                    result[frozenset(ring)] = [e.ids[0] for _, _, e in edges[:3]]
             continue
         if len(cycle) != 6 or sorted(sketch.nodes[i].label for i in cycle) != ["C"] * 5 + ["O"]:
             continue
@@ -118,7 +124,7 @@ def infer_chairs(mol, sketch, foregrounds=None):
     inferred = []
     links = {frozenset((a, b)): e for a, b, e in sketch.links}
     for ring in mol.GetRingInfo().AtomRings():
-        if len(ring)==5 and frozenset(ring) in (foregrounds or {}):
+        if len(ring) == 5 and frozenset(ring) in (foregrounds or {}):
             inferred.extend(_furanose(mol, sketch.nodes, xy, links, ring))
             continue
         if len(ring) != 6 or max(ring) >= len(xy):
@@ -210,7 +216,7 @@ def infer_chairs(mol, sketch, foregrounds=None):
     return inferred
 
 
-def protect_unspecified(mol, sketch):
+def protect_unspecified(mol, sketch, *, folded=False):
     """Stop a reader assigning stereo to a folded but unmarked ring."""
     xy = np.array([n.xy for n in sketch.nodes])
     eligible = {
@@ -237,52 +243,155 @@ def protect_unspecified(mol, sketch):
                 continue
             e.kind = "wavy"
             changes.append({"vertex": i, "outside": j, "path": e.ids[0]})
+    if folded:
+        # Readers can invent a tetrahedron at a concave junction after
+        # quantizing the coordinates. Mark a unique, otherwise plain
+        # heteroatom bond. Never overwrite a wedge at either end.
+        for i in sorted(eligible):
+            if (
+                i >= len(xy)
+                or sketch.nodes[i].label != "C"
+                or not mol.GetRingInfo().NumAtomRings(i)
+            ):
+                continue
+            edges = sketch.nodes[i].edges
+            if any(e.kind == "wavy" for _, e in edges):
+                continue
+            options = [
+                (j, e)
+                for j, e in edges
+                if e.kind == "plain"
+                and not e.double
+                and (
+                    sketch.nodes[j].label == "O"
+                    and sketch.nodes[j].spelling in ("HO", "OH")
+                    or sketch.nodes[j].label == "N"
+                    and mol.GetBondBetweenAtoms(i, j).IsInRing()
+                )
+                and not mol.GetAtomWithIdx(j).GetChiralTag()
+                and j not in eligible
+            ]
+            if len(options) == 1:
+                j, e = options[0]
+                e.kind = "wavy"
+                changes.append({"vertex": i, "outside": j, "path": e.ids[0]})
     return changes
 
-def _haworth(ring,nodes,xy):
+
+def _haworth(ring, nodes, xy):
     """Require a horizontal, flattened oxygen ring with a high rear oxygen."""
-    i=next(i for i,j in enumerate(ring) if nodes[j].label=="O")
-    r=list(ring[i+1:])+list(ring[:i+1])
-    if xy[r[0],0]<xy[r[3],0]:
-        r=[*r[3::-1],r[4]]
-    if any(len(nodes[j].edges)!=(2 if j==r[4]else 3)for j in r):
+    i = next(i for i, j in enumerate(ring) if nodes[j].label == "O")
+    r = list(ring[i + 1 :]) + list(ring[: i + 1])
+    if xy[r[0], 0] < xy[r[3], 0]:
+        r = [*r[3::-1], r[4]]
+    if any(
+        len(nodes[j].edges) not in ((2,) if i == 4 else (3, 4) if i in (1, 2) else (3,))
+        for i, j in enumerate(r)
+    ):
         return None
-    a,b,c,d,o=xy[r]
-    delta=a-d
-    if not 1.78<delta[0]<3.52 or abs(delta[1])>0.11*delta[0]:
+    a, b, c, d, o = xy[r]
+    delta = a - d
+    if not 1.78 < delta[0] < 3.52 or abs(delta[1]) > 0.11 * delta[0]:
         return None
-    p=(xy[r]-(a+d)*0.5)/delta[0]
-    if (abs(p[4,0])<0.14 and -0.35<p[4,1]<-0.08
-            and 0.15<p[1,0]<0.42 and -0.42<p[2,0]<-0.15
-            and abs(p[1,0]+p[2,0])<0.08
-            and abs(p[1,1]-p[2,1])<0.065 and 0.113<min(p[1,1],p[2,1])<0.40):
+    p = (xy[r] - (a + d) * 0.5) / delta[0]
+    if (
+        abs(p[4, 0]) < 0.14
+        and -0.35 < p[4, 1] < -0.08
+        and 0.15 < p[1, 0] < 0.42
+        and -0.42 < p[2, 0] < -0.15
+        and abs(p[1, 0] + p[2, 0]) < 0.08
+        and abs(p[1, 1] - p[2, 1]) < 0.065
+        and 0.113 < min(p[1, 1], p[2, 1]) < 0.40
+    ):
         return r
     return None
 
-def _furanose(mol,nodes,xy,links,cycle):
-    ring=_haworth(list(cycle),nodes,xy)
-    if not ring:return []
-    axis=perp(unit(xy[ring[0]]-xy[ring[3]]))
-    inferred=[]
-    unset=[]
-    for j,i in enumerate(ring[:-1]):
-        a=mol.GetAtomWithIdx(i)
-        outer=[n.GetIdx() for n in a.GetNeighbors() if n.GetIdx() not in ring]
-        if (len(outer)!=1 or outer[0]>=len(nodes) or a.GetTotalNumHs()!=1 or a.GetChiralTag()
-            or any(e.GetBondType()!=Chem.BondType.SINGLE for e in a.GetBonds())):
+
+def _furanose(mol, nodes, xy, links, cycle):
+    ring = _haworth(list(cycle), nodes, xy)
+    if not ring:
+        return []
+    axis = perp(unit(xy[ring[0]] - xy[ring[3]]))
+    inferred = []
+    unset = []
+    for j, i in enumerate(ring[:-1]):
+        a = mol.GetAtomWithIdx(i)
+        outer = [n.GetIdx() for n in a.GetNeighbors() if n.GetIdx() not in ring]
+        if not outer or any(n >= len(nodes) for n in outer) or a.GetChiralTag():
             return []
-        n=outer[0]; e=links.get(frozenset((i,n)))
-        if not e:return []
-        if e.kind=="wavy" and j in (0,3):
+        marks = [links.get(frozenset((i, n))) for n in outer]
+        if not all(marks):
+            return []
+        # A ketofuranose can still be read at its remaining tetrahedra.
+        if (
+            j in (1, 2)
+            and len(outer) == 1
+            and marks[0].double
+            and mol.GetAtomWithIdx(outer[0]).GetAtomicNum() == 8
+            and mol.GetBondBetweenAtoms(i, outer[0]).GetBondType() == Chem.BondType.DOUBLE
+        ):
+            continue
+        if (
+            len(outer) not in (1, 2)
+            or a.GetTotalNumHs() != 2 - len(outer)
+            or any(e.GetBondType() != Chem.BondType.SINGLE for e in a.GetBonds())
+        ):
+            return []
+        if len(outer) == 1 and marks[0].kind == "wavy" and j in (0, 3):
             unset.append(i)
             continue
-        component=float(unit(xy[n]-xy[i])@axis)
-        if e.kind!="plain" or abs(component)<(0.34 if j in (0,3) else 0.67):
+        if any(e.kind != "plain" for e in marks):
             return []
-        down=component>0
-        tag=_tag(a,[ring[j-1],ring[j+1],n],down)
-        inferred.append((i,n,tag,down))
-    if len(unset)>1:return []
-    for i,n,tag,down in inferred:
+        components = [float(unit(xy[n] - xy[i]) @ axis) for n in outer]
+        if len(outer) == 2:
+            # Explicit branch and O substituent must occupy opposite faces.
+            if (
+                j not in (1, 2)
+                or components[0] * components[1] >= 0
+                or min(map(abs, components)) < 0.42
+                or max(map(abs, components)) < 0.74
+            ):
+                return []
+            if abs(components[1]) > abs(components[0]):
+                outer.reverse()
+                components.reverse()
+        elif abs(components[0]) < (0.34 if j in (0, 3) else 0.67):
+            return []
+        down = components[0] > 0
+        tag = _tag(a, [ring[j - 1], ring[j + 1], *outer], down)
+        inferred.append((i, outer[0], tag, down))
+    if len(unset) > 1:
+        return []
+    for i, _, tag, _ in inferred:
         mol.GetAtomWithIdx(i).SetChiralTag(tag)
-    return [dict(vertex=i,outside=n,haworth=ring,position="down" if down else "up") for i,n,_,down in inferred]
+    return [
+        dict(vertex=i, outside=n, haworth=ring, position="down" if down else "up")
+        for i, n, _, down in inferred
+    ]
+
+
+def aromatic_flares(nodes, links, details, trace):
+    """Recognize depth strokes confined to an alternating, planar aza ring."""
+    if not any(n.label == "N" and len(n.edges) == 2 for n in nodes):
+        return
+    flares = []
+
+    def visit(path, edges):
+        for j, e in nodes[path[-1]].edges:
+            if e.kind not in ("wedge", "bold", "plain") or bool(e.double) != bool(len(path) % 2):
+                continue
+            if len(path) == 6:
+                if j == path[0] and any(x.kind == "wedge" for x in edges + [e]):
+                    flares.extend(x for x in edges + [e] if x.kind == "wedge" and not x.double)
+                continue
+            if j not in path and nodes[j].label == "C" and len(nodes[j].edges) in (2, 3):
+                visit(path + [j], edges + [e])
+
+    for i, n in enumerate(nodes):
+        if n.label == "N" and len(n.edges) == 2 and n.spelling == "N":
+            visit([i], [])
+    for e in flares:
+        if e.kind == "wedge":
+            e.kind = "bold"
+            details[e.ids[0]].update(candidate="bold", recovered="aromatic depth stroke")
+            trace.setdefault("aromatic_depth_marks", []).append(e.ids[0])

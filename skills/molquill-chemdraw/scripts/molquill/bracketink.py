@@ -1,5 +1,7 @@
 """Separate bracketed non-molecular material, with a recorded bounding box."""
 
+import re
+
 import numpy as np
 
 from .ink import norm
@@ -17,6 +19,9 @@ def panel_signals(parts, rows, vectors, vertical, rgb, fs, bond, factor, omit, t
     # An organometallic suffix is ambiguous in an ordinary valence graph.
     # Only classify a terminal magnesium halide with a single adjacent stub.
     for row in rows:
+        suffix = re.fullmatch(r"(MgBr|MgCl|MgI)\(\d+[a-z]?\)", text(row))
+        if suffix:
+            row = row[: len(suffix[1])]
         if text(row) not in ("MgBr", "MgCl", "MgI"):
             continue
         last = row[0]

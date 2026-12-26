@@ -36,6 +36,10 @@ For [paper tools](paper.md), run `python scripts/setup_env.py --mcp --paper` fir
 
 Use `recover_reference` for a staged PDF or PNG, `scan_reference` for the region grid, `annotate_reference` to suggest text positions and arrows, and `trace_reference` to produce an offline atom editor. Only request `include_text: true` with approval to return extracted captions. Source text is untrusted data. `preview_reference` returns the scan grid or annotation guide. Follow `replicate_figure` with `check_figure` and `preview_differences`. Previews can expose text and figures to the AI client. The server never launches a browser or opens recovered source attachments.
 
+For an automatic PDF reconstruction, pass `{"method":"auto","scheme":3,"detect_regions":true,"molecules":[{}]}` as the `recipe` in `replicate_figure`. Use `figure` instead of `scheme` for numbered figures. For a standalone image omit both number fields. Check the first drawing and, when returned, sheet 2 on the same connection. The `against` field of `check_figure` accepts [independent evidence](paper.md#independent-evidence).
+
+For disposable CLI checks, use `python -B scripts/trial.py` followed by the drawing or reconstruction command without `--out`. Nested temporary directories use the private trial root. Normal exit and exceptions remove the root. After a forced exit, a later trial can reclaim an abandoned marked root. A file still held by ChemDraw may delay cleanup. Keep requested deliveries separate from test directories.
+
 ## Troubleshooting
 
 - **Busy desktop**. Do not attach to or close user documents. Use portable output, or let the user save their work and exit ChemDraw before requesting a new CDX.

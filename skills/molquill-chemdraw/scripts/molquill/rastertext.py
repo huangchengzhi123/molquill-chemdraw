@@ -70,6 +70,57 @@ def _split_pair(p, gray, factor, fs):
     return pair
 
 
+def _raised_pair(p, gray, factor, fs):
+    """Two touching caption glyphs with a raised footnote after a lowercase letter."""
+    x, y, patch = _bounds(p, gray, factor)
+    ink = patch > 126
+    h, w = ink.shape
+    if h < 22 or w < 20:
+        return []
+    choices = []
+    for cut in range(int(w * 0.4), int(w * 0.715)):
+        if ink[:, cut - 1 : cut + 1].mean() > 0.29:
+            continue
+        letters = []
+        for start, stop, ratio in ((0, cut, 1), (cut, w, 0.74)):
+            iy, ix = np.nonzero(ink[:, start:stop])
+            if len(ix) < 4:
+                break
+            mark = replace(
+                p,
+                xy=np.array(
+                    [
+                        [x + start + ix.min(), y + iy.min()],
+                        [x + start + ix.max() + 1, y + iy.max() + 1],
+                    ],
+                    float,
+                )
+                / factor,
+            )
+            g = identify(mark, gray, factor, ratio * fs, captions=True)
+            if not g or g.score > 0.286 or not g.char.isascii() or not g.char.islower():
+                break
+            letters.append(g)
+        if len(letters) != 2:
+            continue
+        a, b = letters
+        if (
+            0.89 * fs < a.size < 1.13 * fs
+            and 0.65 * fs < b.size < 0.83 * fs
+            and 0.27 * fs < a.base - b.base < 0.47 * fs
+            and abs(a.right - b.left) < 0.15 * fs
+        ):
+            choices.append((a.score + b.score, letters))
+    if not choices:
+        return []
+    score, pair = min(choices, key=lambda v: v[0])
+    if score > 0.51 or any(
+        s < score + 0.04 and [g.char for g in z] != [g.char for g in pair] for s, z in choices
+    ):
+        return []
+    return pair
+
+
 def _triangle(p, gray, factor):
     _, _, patch = _bounds(p, gray, factor)
     mask = patch > 126
@@ -82,6 +133,23 @@ def _triangle(p, gray, factor):
         and mask[int(0.4 * h) : int(0.7 * h), int(0.43 * w) : int(0.57 * w)].mean() < 0.05
         and mask[int(0.46 * h) : int(0.73 * h)].mean(1).max() < 0.46
     )
+
+
+def _retouch_parenthesis(g, p, gray, factor, fs):
+    """On darkened paper require the same bracket in both contrast ranges."""
+    if g.char not in "()" or not 0.255 < g.score < 0.48 or p.ext[1] < 0.74 * fs:
+        return g
+    _, _, patch = _bounds(p, gray, factor)
+    if min(patch.shape) < 6:
+        return g
+    base = float(np.percentile(patch, 9))
+    if not 58 < base < 136 or patch.max() < 200:
+        return g
+    clean = np.clip((patch.astype(float) - base) * 255 / (255 - base), 0, 255).astype("uint8")
+    match = identify(replace(p, xy=p.xy - p.lo), clean, factor, fs, captions=True)
+    if match and match.char == g.char and match.score < min(0.31, g.score - 0.045):
+        return replace(g, score=match.score, face=match.face)
+    return g
 
 
 def _join(marks, gray, factor, fs):
@@ -147,7 +215,7 @@ def _join(marks, gray, factor, fs):
             )
         for allowed, others in tests:
             m = replace(p, xy=np.vstack([p.xy] + [a.xy for a in others]))
-            g = identify(m, gray, factor, fs)
+            g = identify(m, gray, factor, fs, captions=True)
             if allowed == ":;" and max(p.ext[1], others[0].ext[1]) < 0.154 * fs:
                 g = Glyph(":", 0, m, 0.18, fs, m.hi[1], m.lo[0] - 0.08 * fs, m.hi[0] + 0.08 * fs)
             if g and g.char in allowed and g.score < 0.49:
@@ -155,9 +223,26 @@ def _join(marks, gray, factor, fs):
                 yield g
                 break
         else:
-            g = identify(p, gray, factor, fs)
+            g = identify(p, gray, factor, fs, captions=True)
             if not g:
                 continue
+            g = _retouch_parenthesis(g, p, gray, factor, fs)
+            # A horizontal frame dash can project into an adjacent
+            # parenthesis. Trim only a thin, low-coverage side fringe.
+            if 0.80 < h < 1.10 and 0.22 < w < 0.54 and g.score > 0.255:
+                x, _, tile = _bounds(p, gray, factor)
+                strong = np.flatnonzero((tile > 126).mean(0) > 0.12)
+                strong = max(np.split(strong, np.flatnonzero(np.diff(strong) > 1) + 1), key=len)
+                if len(strong) and 0.14 * fs * factor < np.ptp(strong) < 0.31 * fs * factor:
+                    xy = np.array(
+                        [
+                            [(x + strong[0]) / factor, p.lo[1]],
+                            [(x + strong[-1] + 1) / factor, p.hi[1]],
+                        ]
+                    )
+                    core = identify(replace(p, xy=xy), gray, factor, fs, captions=True)
+                    if core and core.char in "()" and core.score < min(0.23, g.score - 0.06):
+                        g = core
             from .ligatures import joined
 
             g = joined(p, gray, factor, fs, g)
@@ -167,6 +252,12 @@ def _join(marks, gray, factor, fs):
                     yield from pair
                     used.add(p.idx)
                     continue
+                if g.score > 0.385 and w < 1.13 and h > 0.715:
+                    raised = _raised_pair(p, gray, factor, fs)
+                    if raised:
+                        yield from raised
+                        used.add(p.idx)
+                        continue
             if (
                 g.char in ("A", "Λ")
                 and 0.49 < w < 0.9
@@ -276,11 +367,26 @@ def adjust_row(row, base, fs):
                 g.char = "l"
             if j >= 2 and row[j - 2].char == "M" and before == "e" and not after.isalpha():
                 g.char = "I"
+            if (
+                g.face == 3
+                and j
+                and g.left - row[j - 1].right > 0.18 * fs
+                and len(row) - j > 3
+                and all(v.char.islower() for v in row[j + 1 : j + 4])
+            ):
+                g.char = "I"
             g.score = max(0.3, g.score)
-        if g.face==1 and g.char in ("l","I") and j and row[j-1].char in ("L","g") and "".join(h.char for h in row[j+1:j+4]) in ("min","h"):
+        if (
+            g.face in (1, 2, 3)
+            and g.char in ("l", "I")
+            and j
+            and row[j - 1].char in ("L", "g")
+            and "".join(h.char for h in row[j + 1 : j + 4]) in ("min", "h")
+            and g.mark.ext[0] > 0.18 * fs
+        ):
             # The sloped stroke between flow-rate units is a slash.
-            g.char="/"
-            g.face=0
+            g.char = "/"
+            g.face = 0
         if g.face == 1 and (
             any(t.char == "%" and t.pos[0] > g.pos[0] for t in row)
             or g.char.islower()

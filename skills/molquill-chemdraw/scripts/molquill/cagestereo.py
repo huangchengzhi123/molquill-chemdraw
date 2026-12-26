@@ -12,15 +12,20 @@ from .chairs import _tag
 
 
 def projected_centres(mol, sketch):
-    if any(e.rear for _,_,e in sketch.links):
+    if any(e.rear for _, _, e in sketch.links):
         from .projectionfit import infer
-        return infer(mol,sketch)
+
+        return infer(mol, sketch)
     n = sketch.nodes
     refs = {a.perspective: i for i, a in enumerate(n) if a.perspective}
     if not refs:
-        return []
+        return _front_methylene(mol, sketch)
     if len(refs) != sum(bool(a.perspective) for a in n):
         raise ValueError("Overlapping perspective frames in a single structure.")
+    if "aza_N" in refs:
+        from .azachair import centres
+
+        return centres(mol, sketch, refs)
     if "fold_joint" in refs:
         from .foldstereo import centres
 
@@ -114,3 +119,118 @@ def projected_centres(mol, sketch):
     if any(not int(mol.GetAtomWithIdx(a["vertex"]).GetChiralTag()) for a in out):
         raise ValueError("Unvalidated stereochemical assignment in a bridged projection.")
     return out
+
+
+def _front_methylene(mol, sketch):
+    """Bicyclo[3.1.1] projection with a bold two-bond methylene bridge.
+
+    Require two independent short paths and a convex six-carbon outline.
+    Treat a single bold bond or a coloured highlight as insufficient.
+    """
+    import numpy as np
+
+    from .bridgecheck import short_bridges
+    from .parity import wedge_sign
+
+    bold = {
+        frozenset((i, j))
+        for i, j, e in sketch.links
+        if e.kind == "bold" and not e.double and e.color == "#000000"
+    }
+    if len(bold) < 2:
+        return []
+    nodes = sketch.nodes
+    xyz = np.array([n.xy for n in nodes])
+    frames = []
+    for bridge in short_bridges(mol):
+        paths = sorted(bridge["paths"], key=len)
+        if list(map(len, paths)) != [3, 3, 5]:
+            continue
+        start, end = bridge["ends"]
+        near = [p[1] for p in paths[:2] if all(frozenset([p[1], e]) in bold for e in (start, end))]
+        if len(near) != 1:
+            continue
+        mid = near[0]
+        far = next(p[1] for p in paths[:2] if p[1] != mid)
+        rim = paths[2] + [far]
+        if max(rim) >= len(nodes) or any(nodes[i].label != "C" for i in rim + [mid]):
+            continue
+        if len(nodes[mid].edges) != 2 or any(len(nodes[i].edges) != 3 for i in (start, end)):
+            continue
+        if any(mol.GetAtomWithIdx(i).GetTotalNumHs() != 1 for i in (start, end)):
+            continue
+
+        def cross(a, b):
+            return a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+
+        outer = xyz[rim]
+        sides = np.roll(outer, -1, axis=0) - outer
+        lengths = np.linalg.norm(sides, axis=1)
+        if min(lengths) < 0.73 or max(lengths) > 1.28:
+            continue
+        signed = cross(sides, np.roll(sides, -1, axis=0))
+        if min(abs(signed)) < 0.39 or not (np.all(signed > 0) or np.all(signed < 0)):
+            continue
+        inside = cross(sides, xyz[mid] - outer) * np.sign(signed[0]) / lengths
+        if min(inside) < 0.35 or np.linalg.norm(outer.mean(0) - xyz[mid]) > 0.34:
+            continue
+        core = set(rim + [mid])
+        if any(
+            e.kind != "plain" and mid not in (a, b)
+            for a, b, e in sketch.links
+            if a in core and b in core
+        ):
+            continue
+        frames.append((start, end, mid, rim))
+    if len(frames) != 1:
+        return []
+    start, end, mid, rim = frames[0]
+    targets = {start: mid, end: mid}
+    for i in rim[1:-2]:
+        attached = [j for j, e in nodes[i].edges if j not in rim and frozenset((i, j)) in bold]
+        if not attached:
+            continue
+        if len(attached) != 1 or nodes[attached[0]].label not in (
+            "O",
+            "N",
+            "H",
+            "F",
+            "Cl",
+            "Br",
+            "I",
+        ):
+            raise ValueError("Unclear bold substituent on the perimeter of a methylene bridge.")
+        targets[i] = attached[0]
+    check = Chem.Mol(mol)
+    found = []
+    for i, j in targets.items():
+        atom = check.GetAtomWithIdx(i)
+        if atom.GetChiralTag() or atom.GetHybridization() != Chem.HybridizationType.SP3:
+            raise ValueError(
+                "An explicit stereomark conflicts with the projected methylene bridge."
+            )
+        volume = wedge_sign(mol, xyz, i, j, "wedge")
+        if abs(volume) < 0.35:
+            raise ValueError("Flattened perspective at a methylene bridge.")
+        atom.SetChiralTag(
+            Chem.ChiralType.CHI_TETRAHEDRAL_CW
+            if volume < 0
+            else Chem.ChiralType.CHI_TETRAHEDRAL_CCW
+        )
+        found.append(
+            dict(
+                vertex=i,
+                outside=j,
+                methylene_bridge=mid,
+                position="foreground bridge" if j == mid else "forward substituent",
+                oriented_volume=round(volume, 5),
+            )
+        )
+    Chem.AssignStereochemistry(check, cleanIt=True, force=True)
+    if not all(check.GetAtomWithIdx(i).GetChiralTag() for i in targets) or not any(
+        r["ends"] == [start, end] and r["path_order"] == "opposite" for r in short_bridges(check)
+    ):
+        raise ValueError("Contradictory or degenerate methylene bridge configuration.")
+    for i in targets:
+        mol.GetAtomWithIdx(i).SetChiralTag(check.GetAtomWithIdx(i).GetChiralTag())
+    return found

@@ -42,6 +42,11 @@ article{padding:clamp(12px,2vw,24px);min-height:430px}
 .pane header{background:#f6f9f7;font-size:13px;display:flex;justify-content:space-between;align-items:center;padding:6px 12px;color:var(--sub)}
 canvas{display:block;width:100%;aspect-ratio:1.2;background:white}.controls input{vertical-align:middle;accent-color:var(--green);max-width:112px}
 #note{background:#f0f7f5;color:#113f3f;border-left:3px solid var(--green);padding:9px 12px;margin:13px 0;font-size:14px}
+#bridge{padding:10px 12px;background:#f1ecfc;color:#4e3583;border-radius:7px;margin:10px 0;font-size:14px}
+#counterparts{padding:9px 12px;background:#edf4ff;color:#244378;border-radius:7px;margin:10px 0;font-size:14px}
+#counterparts button{background:white;color:#244378;border-color:#adc6e3;margin:6px 6px 0 0}
+#counterparts button:hover{border-color:#244378}
+#otherEnd{padding:5px 9px;background:#fff;color:#4e3583;border-color:#b6a4db;margin:4px}
 #note.warn{background:#ffeff0;color:var(--red);border-color:var(--red)}
 details{margin-top:10px}summary{cursor:pointer;color:var(--green)}code{display:block;overflow-wrap:anywhere;color:#203c48;padding:6px 0}
 #alert{padding:8px 13px;margin-top:10px;background:#fff1dc;color:#6c400d;border-radius:7px}
@@ -53,11 +58,13 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--green)}code{display:b
 <div class="row"><div><h1>逐中心核对</h1><div class="sub" id="origin"></div></div><div class="count" id="counts"></div></div>
 <div hidden id="alert"></div>
 <div class="deck">
-<aside><select id="filter" aria-label="筛选标记"><option value="all">全部立体位点</option><option value="conflict">印刷标注冲突</option><option value="inside_angle">小夹角内的楔键</option><option value="projection">透视推断</option><option value="unknown">未指定构型</option><option value="tetrahedral">四面体中心</option><option value="double">双键</option></select>
+<aside><select id="filter" aria-label="筛选标记"><option value="all">全部立体位点</option><option value="linked">同连接关系的对应位点</option><option value="bridge">短桥两端</option><option value="generic">通式与截断片段</option><option value="conflict">印刷标注冲突</option><option value="split_outline">轮廓残缺的楔键</option><option value="inside_angle">小夹角内的楔键</option><option value="projection">透视推断</option><option value="racemate">消旋标注</option><option value="unknown">未指定构型</option><option value="tetrahedral">四面体中心</option><option value="double">双键</option></select>
 <div id="list" aria-label="位点列表"></div></aside>
 <article>
 <div class="row"><div id="title"><span id="cip"></span><h2 id="focus"></h2></div><div><button id="prev" aria-label="上一个位点">←</button> <small id="pos"></small> <button id="next" aria-label="下一个位点">→</button></div></div>
 <div id="note"></div>
+<div id="counterparts" hidden></div>
+<div id="bridge" hidden><span id="bridgeInfo"></span> <button id="otherEnd" type="button">查看另一桥头</button></div>
 <div class="grid"><div class="pane"><header>文献原图 <small>REFERENCE</small></header><canvas id="ref" aria-label="原图局部"></canvas></div>
 <div class="pane"><header><span id="engine"></span><small>DRAWING</small></header><canvas id="fig" aria-label="重绘局部"></canvas></div></div>
 <div class="row controls"><label>放大 <input type="range" id="zoom" min="0" max="100" value="55"></label>
@@ -71,21 +78,37 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--green)}code{display:b
 </main><script id="data" type="application/json">__DATA__</script><script>
 "use strict";
 const data=JSON.parse(document.getElementById("data").textContent), $=id=>document.getElementById(id);
-const counts=data.counts, seq=data.structures, all=[], params=new URLSearchParams(location.search);
-const words={inside_angle:"小夹角楔键",wedge:"楔形键",interpreted:"粗线或线束",geometry:"双键几何",graph:"图示构型",projection:"透视推断",unknown:"未指定",wavy:"波浪键"};
-const help={inside_angle:"楔键落在两根普通键的小夹角内。此处显示的是软件按键方向解读的构型，可能与肉眼读法不同。请对照独立结构和补充材料，参见 IUPAC ST-1.2.3。",wedge:"核查实楔、虚楔和窄端所连原子。相同的轮廓可能对应不同的构型。",interpreted:"程序将粗键或平行短线解释为立体键。先核实它的用途、宽度变化和朝向。",geometry:"根据双键两端取代基的相对位置读取，按优先顺序给出描述符。请核实双键位置及取代基。",graph:"核对中心周围的原子和取代基。",projection:"由环的透视关系补入可编辑立体键。前后面选择属于假设，请用独立结构、晶体或合成关系核对。",unknown:"此处存在潜在立体异构。未擅自指定方向，请查清作者是否有意省略。",wavy:"保留未指定的立体化学。波浪键可能是原图标记，也可能用于防止读回时产生多余构型。"};
+const counts=data.counts, seq=[...data.structures], all=[], params=new URLSearchParams(location.search);
+(data.generic_diagrams||[]).forEach((v,i)=>seq.push({...v,position:seq.length+1,generic:true,formula:v.open_ends?'截断片段':'含 R 基的通式',smiles:v.symbolic_smiles,notes:[]}));
+const words={bond:"键级核对",generic:"图形楔键",split_outline:"残缺楔键",inside_angle:"小夹角楔键",wedge:"楔形键",interpreted:"粗线或线束",geometry:"双键几何",graph:"图示构型",projection:"透视推断",unknown:"未指定",wavy:"波浪键"};
+const help={bond:"橙色标出对应键。下方编号为候选结构的规范 SMILES 原子序号，从 0 开始。请逐根核对键级和氢原子位置，注意互变异构和双键移位。",generic:"此处保留了原图的楔键方向。* 代表未确定的取代基或截断处。此处只保留可编辑图形。未计算绝对构型，也不计入分子清单。",split_outline:"与炔键相连的楔形轮廓不完整。此处构型仅为候选，请放大原图，优先查阅该化合物的补充材料。相邻步骤的相似构型只能作为线索。",inside_angle:"楔键落在两根普通键的小夹角内。此处显示的是软件按键方向解读的构型，可能与肉眼读法不同。请对照独立结构和补充材料，参见 IUPAC ST-1.2.3。",wedge:"核查实楔、虚楔和窄端所连原子。相同的轮廓可能对应不同的构型。",interpreted:"程序将粗键或平行短线解释为立体键。先核实它的用途、宽度变化和朝向。",geometry:"根据双键两端取代基的相对位置读取，按优先顺序给出描述符。请核实双键位置及取代基。",graph:"核对中心周围的原子和取代基。",projection:"由环的透视关系补入可编辑立体键。前后面选择属于假设，请用独立结构、晶体或合成关系核对。",unknown:"此处存在潜在立体异构。未擅自指定方向，请查清作者是否有意省略。",wavy:"保留未指定的立体化学。波浪键可能是原图标记，也可能用于防止读回时产生多余构型。"};
 function set(id,txt){$(id).textContent=txt}
 function make(tag,str,el){let x=document.createElement(tag);x.textContent=str;el.appendChild(x);return x}
 const num=n=>String(n).padStart(2,'0'),conf=q=>q&&q.printed&&!q.printed.match;
-seq.forEach(m=>{let f=make('option','#'+num(m.position)+' · '+m.formula,$('sample'));f.value=m.position;
+seq.forEach(m=>{let f=make('option','#'+num(m.position)+' · '+(m.variant_name?m.variant_name+' · ':'')+m.formula+(m.racemate_hint?' · ± '+m.racemate_hint.compound:''),$('sample'));f.value=m.position;
  m.sites.forEach((q,i)=>all.push({m,q,i}));});
-for(const [label,val] of [['结构',seq.length],['已标四面体',counts.tetrahedral_specified],['已标双键',counts.double_specified],['透视推断',counts.projection],['未指定',(counts.double_unknown||0)+(counts.tetrahedral_unknown||0)]]){
+for(const [label,val] of [['分子清单',data.structures.length],['已标四面体',counts.tetrahedral_specified],['已标双键',counts.double_specified],['透视推断',counts.projection],['未指定',(counts.double_unknown||0)+(counts.tetrahedral_unknown||0)]]){
  const box=make('div','',$('counts'));make('b',String(val||0),box);make('small',label,box)}
 set("origin",(data.page?'第 '+data.page+' 页　':'')+(data.scheme?'Scheme '+data.scheme+'　':'')+'可复核的候选构型');
 set("engine",data.engine==="native"?"ChemDraw 回读":"CDXML 预览");
-if(counts.inside_angle){$('alert').hidden=false;set('alert','有 '+counts.inside_angle+' 处楔键画在小夹角内。请单独核对，暂勿用于绝对构型指认。')}
-if(counts.printed_conflicts){$('alert').hidden=false;set("alert","有 "+counts.printed_conflicts+" 处印刷标注与图示构型冲突，保留原图的键和文字。请优先复核。")}
+const alerts=[];
+if(counts.generic_diagrams)alerts.push('另有 '+counts.generic_diagrams+' 个通式或截断片段，共 '+counts.generic_marked_sites+' 处立体标记。仅作图形保留，未计入上方分子统计。');
+if(counts.printed_conflicts)alerts.push(counts.printed_conflicts+" 处印刷标注与图示构型冲突。");
+if(counts.split_outline)alerts.push(counts.split_outline+" 处楔键轮廓残缺。");
+if(counts.junction_changes)alerts.push("相似稠环的桥头出现 H 和甲基两种画法，涉及 "+counts.junction_changes+" 处。请核查原始研究与分子式。");
+if(counts.racemate_structures)alerts.push(counts.racemate_structures+" 个结构附近有消旋标注，图中只画出一种构型。");
+if(counts.bridge_alerts)alerts.push(counts.bridge_alerts+' 对短桥两端的局部路径次序需要核实。');
+if(counts.inside_angle)alerts.push(counts.inside_angle+" 处楔键画在小夹角内。");
+if(alerts.length){$('alert').hidden=false;set('alert',alerts.join(' ')+' 请优先核对原图和补充材料，暂勿用于绝对构型指认。')}
+const risky=q=>q?.evidence==='inside_angle'||!!q?.split_paths||!!q?.junction_branch;
 let sel, shown, refs=[new Image(),new Image()];
+function bridgeAt(m,q){
+ const idx=q?.bridge_pairs?.[0], pair=m.short_bridges?.[idx];
+ if(!pair)return;
+ const other=1-pair.ends.indexOf(q.atoms[0]);
+ if(![0,1].includes(other))return;
+ return {pair,point:pair.endpoints_px[other],vertex:pair.ends[other]};
+}
 function paint(){
  if(!sel)return;
  const {m,q}=sel, bb=m.box_bonds,b=data.reference_bond_px, xy=q?q.reference_px:[(bb[0]+bb[2])*.5*b,(bb[1]+bb[3])*.5*b],r=data.alignment;
@@ -100,40 +123,92 @@ function paint(){
  g.translate(x,y);g.scale(scale,scale);g.translate(-xy[0],-xy[1]);
  if(k){g.translate(...r.xy);g.scale(r.scale,r.scale)}
  g.imageSmoothingQuality="high";g.drawImage(img,0,0);g.setTransform(1,0,0,1,0,0);
+ if(q?.points&&$("mark").checked){
+  const pt=q.points.map(([a,b])=>[x+(a-xy[0])*scale,y+(b-xy[1])*scale]);
+  g.beginPath();g.moveTo(...pt[0]);g.lineTo(...pt[1]);g.lineCap="round";
+  g.lineWidth=c.width*.046;g.strokeStyle="rgba(225,128,0,.30)";g.stroke();
+  for(const p of pt){g.beginPath();g.arc(...p,c.width*.019,0,Math.PI*2);g.lineWidth=c.width*.004;g.strokeStyle="#ac4d00";g.stroke()}
+  return;
+ }
  if(q&&$("mark").checked){g.beginPath();g.arc(x,y,Math.max(rad,c.width*.03),0,Math.PI*2);
- g.lineWidth=c.width*.011;g.strokeStyle="rgba(255,255,255,.72)";g.stroke();g.lineWidth=c.width*.005;g.strokeStyle=conf(q)?"#b11f47":"#009880";g.stroke()}
+ g.lineWidth=c.width*.011;g.strokeStyle="rgba(255,255,255,.72)";g.stroke();g.lineWidth=c.width*.005;g.strokeStyle=conf(q)?"#b11f47":"#009880";g.stroke();
+ const other=bridgeAt(m,q);
+ if(other){
+  const dx=x+(other.point[0]-xy[0])*scale,dy=y+(other.point[1]-xy[1])*scale;
+  g.beginPath();g.arc(dx,dy,Math.max(rad,c.width*.03),0,Math.PI*2);
+  g.lineWidth=c.width*.011;g.strokeStyle="rgba(255,255,255,.8)";g.stroke();g.lineWidth=c.width*.005;g.strokeStyle="#7853bf";g.stroke();
+ }
+ }
  });
+}
+function showCounterparts(q){
+ const box=$('counterparts');box.replaceChildren();box.hidden=!q?.counterparts?.length;
+ if(box.hidden)return;
+ const names={same:'局部构型一致',opposite:'局部构型相反',only_here:'仅此处已指定',only_there:'仅对方已指定',both_unspecified:'两处均未指定'};
+ make('div','同一连接关系下的对应位点 · 可切换核对。图中可能有意并列不同异构体，不能据此补全构型。',box);
+ for(const link of q.counterparts){
+  const peer=all.find(t=>t.m.position===link.position&&t.i===link.site);
+  if(!peer)continue;
+  const label=peer.q.cip||(peer.q.specified?'已指定':'?');
+  const b=make('button','#'+num(link.position)+' · '+label+' · '+names[link.relation],box);
+  b.type='button';
+  b.onclick=()=>{
+   if(!shown.includes(peer)){$('filter').value='linked';list()}
+   choose(peer);
+  };
+ }
 }
 function choose(it,scroll=true){
  if(!it)return;
- sel=it;const {m,q,i}=it,n=shown.indexOf(it), warn=conf(q)||q?.evidence==='inside_angle';
+ sel=it;const {m,q,i}=it,n=shown.indexOf(it), warn=conf(q)||risky(q);
  $("sample").value=m.position;
  for(let j=0;j<shown.length;j++)$("list").children[j].setAttribute("aria-current",j===n?"true":"false");
  if(scroll&&n>=0)$("list").children[n].scrollIntoView({block:"nearest",inline:"nearest"});
- set('cip',q?(q.cip||(q.specified?"•":"?")):'#'+num(m.position));
- set('focus',q?('#'+num(m.position)+' · '+(q.type=="double"?'双键 ':'顶点 ')+q.atoms.join('–')):'整分子');
- set('note',q?((q.printed?('原图标注 '+q.printed.printed+'，计算为 '+q.printed.computed+'。 '):'')+words[q.evidence]+'　'+help[q.evidence]):'查看整分子。未列出的特殊立体化学仍需人工检查。');
+ set('cip',m.generic?(m.open_ends?'*':'R'):q?(q.cip||(q.specified?"•":"?")):'#'+num(m.position));
+ set('focus',q?('#'+num(m.position)+' · '+(q.type=='bond'?'规范原子 ':q.type=="double"?'双键 ':'顶点 ')+q.atoms.join('–')):'整分子');
+ set('note',q?((q.printed?('原图标注 '+q.printed.printed+'，计算为 '+q.printed.computed+'。 '):'')+words[q.evidence]+'　'+help[q.evidence]):m.generic?'该图含有未指定的连接位置，未作为具体化合物导出。':'查看整分子。未列出的特殊立体化学仍需人工检查。');
  $('note').className=warn?'warn':'';
+ showCounterparts(q);
+ const other=bridgeAt(m,q);
+ $('bridge').hidden=!other;
+ if(other){
+  const label=({opposite:'两端路径次序相反',unassigned:'桥头构型未完全指定',review:'路径次序相同，需优先复核'})[other.pair.path_order];
+  set('bridgeInfo','紫圈标出另一端 · 顶点 '+other.vertex+'。'+label+'。请沿三条路径核对前后关系，单凭此项无法确定绝对构型。');
+  const match=all.find(z=>z.m===m&&z.q.type==='tetrahedral'&&z.q.atoms[0]===other.vertex);
+  $('otherEnd').hidden=!match;
+  $('otherEnd').onclick=()=>{if(match)choose(match)};
+ }
  set('pos',n>=0?(n+1)+' / '+shown.length:'—');
  $('prev').disabled=n<=0;$('next').disabled=n<0||n>=shown.length-1;
- set('formula','候选分子　'+m.formula);set('smiles',m.smiles);
+ set('formula',m.generic?(m.open_ends?'截断片段　* 表示开放端点，仅作图形保留':'通式　* 为未指定基团，仅作图形保留'):(m.variant_name?'图例 '+m.variant_name+'　':'候选分子　')+m.formula);set('smiles',m.smiles);
  set('explain',q&&q.marks?.length?('草图标记　'+q.marks.map(a=>'→ 顶点 '+a.target+' · '+(a.source_mark||a.mark)).join('，')):'请对照原图确认取代基的连接方式。');
- set('extra',[m.assumption,...m.notes,...data.warnings].filter(Boolean).join(' '));
+ const mixture=m.racemate_hint?'原图化合物 '+m.racemate_hint.compound+' 附近有消旋标注。请核对归属，单个对映体的图示不能说明对映体纯度。':'';
+ const branch=q?.junction_branch?'桥头取代基读作 '+q.junction_branch.branch+'。相似骨架中该位置有不同画法，请逐一核实。':'';
+ set('extra',[branch,mixture,m.assumption,...m.notes,...data.warnings].filter(Boolean).join(' '));
  paint();
+}
+function directedBond(m){
+ const key=params.get('bond');
+ if(!key||!/^\d{1,3}-\d{1,3}$/.test(key))return;
+ const pair=m.visible_bonds?.[key];
+ if(!pair)return;
+ const b=data.reference_bond_px,points=pair.map(pt=>pt.map(v=>v*b));
+ return {m,q:{type:'bond',evidence:'bond',atoms:key.split('-').map(Number),cip:'键级',points,
+  reference_px:points[0].map((v,i)=>(v+points[1][i])/2)}};
 }
 function list(initial=false){
  const opt=$('filter').value;
- shown=all.filter(({q})=>opt==='all'||opt===q.type||opt==="inside_angle"&&q.evidence==="inside_angle"||opt==='projection'&&q.evidence==='projection'||opt==='conflict'&&conf(q)||opt==='unknown'&&!q.specified);
+ shown=all.filter(({m,q})=>opt==='all'||opt==='linked'&&q.counterparts?.length||opt==='bridge'&&q.bridge_pairs?.length||opt==='racemate'&&m.racemate_hint||opt===q.type||opt==="split_outline"&&q.split_paths||opt==="inside_angle"&&q.evidence==="inside_angle"||opt==='projection'&&q.evidence==='projection'||opt==='conflict'&&conf(q)||opt==='unknown'&&!m.generic&&!q.specified);
  $('list').replaceChildren();
  shown.forEach(it=>{
  const {m,q}=it,p=make('button','',$('list'));
- make('b',q.cip||(q.specified?'•':'?'),p);make('small',conf(q)?'标注冲突':words[q.evidence],p);make('small','#'+num(m.position),p);
- if(conf(q)||q.evidence==='inside_angle')p.className='bad';else if(!q.specified||q.evidence==='projection')p.className='uncertain';
+ make('b',m.generic?(m.open_ends?'*':'R'):q.cip||(q.specified?'•':'?'),p);make('small',conf(q)?'标注冲突':words[q.evidence],p);make('small','#'+num(m.position)+(m.variant_name?' · '+m.variant.compound:''),p);
+ if(conf(q)||risky(q))p.className='bad';else if(m.racemate_hint||!q.specified||q.evidence==='projection')p.className='uncertain';
  p.onclick=()=>choose(it,false);
  });
  if(!shown.length)make('small','该筛选下没有位点。可按结构浏览。',$('list'));
  const m=seq.find(z=>z.position===Number(params.get('mol'))), site=Number(params.get('site'));
- let first=initial&&m?(shown.find(v=>v.m===m&&v.i===site)||{m}):shown.find(v=>conf(v.q))||shown.find(v=>v.q.evidence==='inside_angle')||shown[0]||{m:seq[0]};
+ let first=initial&&m?(directedBond(m)||shown.find(v=>v.m===m&&v.i===site)||{m}):shown.find(v=>conf(v.q))||shown.find(v=>risky(v.q))||shown[0]||{m:seq[0]};
  choose(first,false);
  if(shown.includes(first)){$('list').scrollTop=Math.max(0,$('list').children[shown.indexOf(first)].offsetTop-$('list').firstChild.offsetTop-12);$('list').scrollLeft=shown.indexOf(first)*163}
 }

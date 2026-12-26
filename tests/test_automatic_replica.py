@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import os
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -65,7 +66,11 @@ def test_trial_verifies_and_discards_only_the_replica(tmp_path, monkeypatch):
     paper = sample(tmp_path)
     original = paper.read_bytes()
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    result = run(["replicate", "--input", str(paper), "--scheme", "2", "--pixels", "720"])
+    result = run(
+        ["replicate", "--input", str(paper), "--scheme", "2", "--pixels", "720", "--verify-sdf"]
+    )
+    assert result["coverage"]["graph_positions_unchecked"] == 2
+    assert result["chemical_checks"]["primary"]["molfile_inchi_checks"] == 2
     assert result["trial"] and result["engine"] == "portable" and result["structures"] == 2
     assert result["readback"]["ok"] and result["readback"]["replication"] == "review-required"
     assert result["output_bytes_removed"] > 0 and "path" not in result and "files" not in result
@@ -300,3 +305,321 @@ def test_figure_selector_is_distinct_from_scheme(tmp_path, kind):
     replicate(f, out, recipe(figure=2), dpi=720, engine="portable")
     source = json.loads((out / "recognition.json").read_bytes())["source"]
     assert source["figure"] == 2 and "scheme" not in source
+
+
+def stereosheet(pdfgen, temp, tilt=0):
+    paper = temp / "controls.pdf"
+    can = pdfgen.Canvas(str(paper), pagesize=(448, 238))
+    controls = []
+    for i, stroke in enumerate(("solid", "dashes", "plain")):
+        for j in range(4):
+            can.saveState()
+            reflected = j >= 2
+            cis = bool(j % 2)
+            x, y = 55 + j * 112, 196 - i * 76
+            can.translate(x, y)
+            can.rotate(tilt)
+            if reflected:
+                can.scale(-1, 1)
+            can.setLineWidth(0.68)
+            # All-carbon 4-methylhex-2-ene; no labels or structural metadata.
+            for a, b in [
+                ((-27.712, 0), (-13.856, 8)),
+                ((-13.856, 8), (0, 0)),
+                ((0, 0), (13.856, 8)),
+                ((13.856, 8), (27.712, 0)),
+                ((27.712, 0), (27.712, -16) if cis else (41.568, 8)),
+            ]:
+                can.line(*a, *b)
+            can.line(14.04, 5.02, 25.10, -1.37)
+            if stroke == "solid":
+                p = can.beginPath()
+                p.moveTo(-0.265, 0)
+                p.lineTo(-1.91, -16)
+                p.lineTo(1.91, -16)
+                p.lineTo(0.265, 0)
+                p.close()
+                can.drawPath(p, stroke=0, fill=1)
+            elif stroke == "dashes":
+                for t in range(8):
+                    span = 0.33 + t * 0.227
+                    y0 = -1 - t * 2.1
+                    can.line(-span, y0, span, y0)
+            else:
+                can.line(0, 0, 0, -16)
+            can.restoreState()
+            # Alkenyl > ethyl > methyl > H. On the front-facing projection
+            # the first three run counterclockwise, with implicit H away.
+            tetra = None if stroke == "plain" else "R" if reflected != (stroke == "dashes") else "S"
+            controls.append((x, y, tetra, "Z" if cis else "E"))
+    can.save()
+    return paper, controls
+
+
+def _flatten_sheet(pdf, tmp_path, dpi, medium):
+    pdfium = pytest.importorskip("pypdfium2")
+    with pdfium.PdfDocument(str(pdf)) as doc:
+        page = doc[0]
+        raster = page.render(scale=dpi / 72)
+        img = raster.to_pil().convert("RGB")
+        raster.close()
+        page.close()
+    if medium == "unread":
+        from PIL import ImageDraw
+
+        # A detached unknown glyph beside the first skeleton must not be discarded.
+        ImageDraw.Draw(img).ellipse((31, 152, 51, 176), outline="black", width=3)
+        medium = "png"
+    path = tmp_path / f"pixels.{medium}"
+    img.save(path, quality=80)
+    return path
+
+
+def test_unlettered_scale_must_explain_detached_ink(tmp_path):
+    pdfgen = pytest.importorskip("reportlab.pdfgen.canvas")
+    pytest.importorskip("cv2")
+    paper, _ = stereosheet(pdfgen, tmp_path)
+    raster = _flatten_sheet(paper, tmp_path, 360, "unread")
+    out = tmp_path / "candidate"
+    with pytest.raises(ValueError, match="ink|etter|label"):
+        replicate(raster, out, recipe(), engine="portable", dpi=360, resolution=1410)
+    assert not (out / "figure.cdxml").exists()
+
+
+@pytest.mark.parametrize(
+    ("tilt", "dpi", "engine", "medium"),
+    [
+        (0, 720, "portable", "pdf"),
+        (29, 480, "portable", "pdf"),
+        (-29, 720, "portable", "pdf"),
+        (-20, 192, "portable", "png"),
+        (-70, 192, "portable", "png"),
+        (-29, 450, "portable", "jpg"),
+        pytest.param(
+            29,
+            720,
+            "native",
+            "pdf",
+            marks=[
+                pytest.mark.native,
+                pytest.mark.skipif(
+                    os.environ.get("MOLQUILL_TEST_NATIVE") != "1",
+                    reason="Needs idle licensed ChemDraw",
+                ),
+            ],
+        ),
+    ],
+)
+def test_automatic_stereo_from_printed_strokes(tmp_path, tilt, dpi, engine, medium):
+    """Mirroring reverses tetrahedra, preserves E/Z and cannot assign a plain branch."""
+    from molquill.verify import decode
+
+    pdfgen = pytest.importorskip("reportlab.pdfgen.canvas")
+    for library in ("pdfplumber", "pypdfium2", "cv2"):
+        pytest.importorskip(library)
+    paper, truth = stereosheet(pdfgen, tmp_path, tilt)
+    if medium != "pdf":
+        paper = _flatten_sheet(paper, tmp_path, dpi, medium)
+    out = tmp_path / "candidate"
+    run = replicate(paper, out, recipe(), engine=engine, dpi=dpi, resolution=1410)
+    assert run["ok"] and check_folder(out)["ok"]
+    rows = json.loads((out / "recognition.json").read_bytes())["molecules"]
+    assert len(rows) == len(truth) == 12
+    assert check_folder(out)["stereo_review"] == [
+        {"position": i, "flags": ["unspecified"]} for i in range(9, 13)
+    ]
+    for ext in ["cdxml", "cdx"] if engine == "native" else ["cdxml"]:
+        graphs = decode((out / f"figure.{ext}").read_bytes(), binary=ext == "cdx")
+        seen = set()
+        for row, mol in zip(rows, graphs, strict=True):
+            mid = np.array(row["box"]).reshape(2, 2).mean(0)
+            x, y = mid * [448, 238]
+            # Match print positions before checking chemistry. Text order may vary.
+            left, top, tetra, alkene = min(truth, key=lambda t: abs(t[0] - x) + abs(238 - t[1] - y))
+            assert abs(left - x) < 26 and abs(238 - top - y) < 26
+            assert (left, top) not in seen
+            seen.add((left, top))
+            sites = {s["type"]: s.get("cip") for s in row["stereo_audit"]["sites"]}
+            assert sites == {"tetrahedral": tetra, "double": alkene}
+            mol = Chem.RemoveHs(mol)
+            assert Chem.MolToSmiles(mol, isomericSmiles=False) == Chem.MolToSmiles(
+                Chem.MolFromSmiles("CC=CC(C)CC")
+            )
+            Chem.AssignCIPLabels(mol)
+            assigned = [a.GetProp("_CIPCode") for a in mol.GetAtoms() if a.HasProp("_CIPCode")]
+            geometric = [b.GetProp("_CIPCode") for b in mol.GetBonds() if b.HasProp("_CIPCode")]
+            assert assigned == ([tetra] if tetra else [])
+            assert geometric == [alkene]
+        assert len(seen) == 12
+
+
+def test_sdf_direct_mol_reader_rejects_ambiguous_stereo_independently(monkeypatch):
+    from molquill import exchange
+
+    original = exchange._standard_inchi
+    molecule = Chem.MolFromSmiles("C[C@@H](F)C/C=C/Br")
+    if original(molecule) is None:
+        pytest.skip("This RDKit build lacks the direct MOL reader")
+    attempts = []
+
+    def conservative_reader(source):
+        value = original(source)
+        if isinstance(source, str):
+            attempts.append(source)
+            if len(attempts) == 1:
+                return "lost tetrahedral centre"
+        return value
+
+    monkeypatch.setattr(exchange, "_standard_inchi", conservative_reader)
+    block, rows = exchange.inventory([molecule])
+    assert len(attempts) >= 3 and rows[0]["coordinate_method"] != "standard"
+    assert rows[0]["molfile_inchi"] == "matched"
+    assert original(molecule) == original(block.decode().split("M  END")[0] + "M  END\n")
+
+
+def test_sdf_retests_final_mol_text_and_never_silently_skips_a_mismatch(monkeypatch):
+    from molquill import exchange
+
+    molecule = Chem.MolFromSmiles("C[C@@H](O)F")
+
+    def changed(source):
+        return (
+            "wrong final structure"
+            if isinstance(source, str) and source.startswith("MolQuill ")
+            else "same candidate"
+        )
+
+    monkeypatch.setattr(exchange, "_standard_inchi", changed)
+    with pytest.raises(Mismatch, match="MOL/InChI interpretation"):
+        exchange.inventory([molecule])
+    monkeypatch.setattr(
+        exchange, "_standard_inchi", lambda t: None if isinstance(t, str) else "expected"
+    )
+    with pytest.raises(Mismatch, match="intact SDF"):
+        exchange.inventory([molecule])
+    monkeypatch.setattr(exchange, "_standard_inchi", lambda t: None)
+    _, rows = exchange.inventory([molecule])
+    assert rows[0]["molfile_inchi"] == "unavailable"
+
+
+@pytest.mark.parametrize(
+    "smiles", ["C[C@H](F)C/C=C\\O", "C[C@H]1C[C@@H]2C=C[C@H]1C2", "C[C@H]1CC(O)C[C@@H]1F"]
+)
+def test_sdf_ring_and_open_chain_match_mol_inchi_and_graph(smiles):
+    from molquill import exchange
+
+    m = Chem.MolFromSmiles(smiles)
+    if exchange._standard_inchi(m) is None:
+        pytest.skip("This RDKit build lacks the direct MOL reader")
+    data, rows = exchange.inventory([m])
+    assert rows[0]["molfile_inchi"] == "matched"
+    assert exchange._standard_inchi(m) == exchange._standard_inchi(
+        data.decode().split("M  END")[0] + "M  END\n"
+    )
+    with Chem.ForwardSDMolSupplier(io.BytesIO(data)) as records:
+        assert canonical(next(records)) == canonical(m)
+
+
+@pytest.mark.parametrize("left,number", [(False, 1), (True, 2), (False, 9)])
+def test_numbered_oxygen_keeps_a_visible_superscript_and_full_graph(tmp_path, left, number):
+    from molquill.pipeline import draw
+    from molquill.schema import Figure, Item
+    from molquill.verify import decode
+
+    sm = "CCO[Si](C)(C)C"
+    item = Item(
+        smiles=sm,
+        abbreviate=["OTMS"],
+        left_abbreviations=[2] if left else [],
+        numbered_ethers={"OTMS": number},
+    )
+    out = tmp_path / "numbered"
+    assert draw(Figure(molecules=[item]), out, "portable", 720)["ok"]
+    assert check_folder(out)["ok"]
+    doc = (out / "figure.cdxml").read_bytes()
+    assert canonical(decode(doc)[0]) == canonical(Chem.MolFromSmiles(sm))
+    r = "R" + "⁰¹²³⁴⁵⁶⁷⁸⁹"[number]
+    assert [t.text for t in ET.fromstring(doc).findall(".//s")] == [r + "O" if left else "O" + r]
+    glyphs = [p for p in ET.parse(out / "figure.svg").iter() if p.get("class") == "atom-2"]
+    assert len(glyphs) == 3 and all(p.get("d") for p in glyphs)
+
+
+def _open_strip(cuts=2, mirror=False):
+    """Only the five interior carbons are specified. Both termini are open."""
+    from PIL import ImageDraw
+
+    unit = 88
+    scale = 3
+    im = Image.new("RGB", (740 * scale, 360 * scale), "white")
+    draw = ImageDraw.Draw(im)
+    points = np.array([[130 + unit * 0.866025 * i, 163 + 0.5 * unit * (i % 2)] for i in range(7)])
+    if mirror:
+        points[:, 1] = 360 - points[:, 1]
+
+    def stroke(p):
+        draw.line(
+            [tuple(t) for t in (p * scale).round().astype(int)],
+            fill="black",
+            width=5 * scale,
+            joint="curve",
+        )
+
+    stroke(points)
+    for i, j in [(0, 1), (-1, -2)][:cuts]:
+        axis = (points[i] - points[j]) / unit
+        v = np.array([-axis[1], axis[0]])
+        t = np.linspace(-0.5, 0.5, 151)
+        stroke(
+            points[i]
+            + unit * ((0.17 + 0.062 * np.sin(8 * np.pi * t))[:, None] * axis + t[:, None] * v)
+        )
+    return im.resize((740, 360), Image.Resampling.LANCZOS), unit
+
+
+@pytest.mark.parametrize("cuts,mirror", [(1, False), (2, False), (2, True)])
+def test_transverse_waves_never_become_two_terminal_methyl_groups(cuts, mirror):
+    pytest.importorskip("cv2")
+    from molquill.insets import insets
+    from molquill.pixels import components, extract_parts
+
+    image, bond = _open_strip(cuts, mirror)
+    fs, factor = 0.59 * bond, 6
+    gray = 255 - np.asarray(image).min(2)
+    parts = components(gray)
+    lines, small, chars, vectors, *_ = extract_parts(parts, gray, bond, fs, factor)
+    trace = {"warnings": []}
+    omit, captions = insets(
+        image, parts, lines, chars, fs, bond, factor, trace, vectors=vectors, small=small
+    )
+    assert omit == {p.idx for p in parts} and not captions
+    (record,) = trace["annotation_only"]
+    assert record["symbolic_smiles"] == ("*CCCCCC" if cuts == 1 else "*CCCCC*")
+    assert len(record["open_ends"]) == cuts
+    assert record["local_parity"]["issues"] == []
+    assert len(vectors) == record["editable_strokes"]
+    assert all(v.kind in ("rule", "arc") and not v.reactants for v in vectors)
+    assert sum(v.kind == "arc" for v in vectors) >= 6
+
+
+def test_open_fragment_wave_has_no_cip_or_specific_structure_count():
+    from molquill.stereosites import ledger
+
+    mark = dict(
+        symbolic_smiles="*CC(O)C*",
+        open_ends=[0, 4],
+        wavy_pairs=[[2, 3]],
+        trace={"vertices": [{"xy": [float(i), 2.0]} for i in range(5)]},
+        local_parity={"wedges": []},
+    )
+    report = ledger(
+        [],
+        dict(method="raster-strokes", bond_px=60, annotation_only=[mark]),
+        dict(dpi=720, sha256="0" * 64),
+        {"candidate_to_reference": dict(xy=[0, 0], scale=1)},
+        "portable",
+    )
+    assert not report["structures"]
+    (graphic,) = report["generic_diagrams"]
+    (site,) = graphic["sites"]
+    assert site["atoms"] == [2, 3] and site["evidence"] == "wavy" and "cip" not in site
+    assert site["reference_px"] == [150.0, 120.0]

@@ -294,6 +294,16 @@ def portable(page: Page) -> bytes:
                     d = f"M{a} {b} L{px - w * dy} {py + w * dx} L{a - 0.78 * length * dx} {b - 0.78 * length * dy} L{px + w * dy} {py - w * dx}Z"
                     ET.SubElement(root, "path", d=d, fill=shape.color)
             continue
+        if shape.kind == "disc":
+            ET.SubElement(
+                root,
+                "circle",
+                cx=str(shape.start),
+                cy=str(shape.y),
+                r=str(shape.end - shape.start),
+                fill=shape.color,
+            )
+            continue
         if shape.kind == "frame":
             ET.SubElement(
                 root,

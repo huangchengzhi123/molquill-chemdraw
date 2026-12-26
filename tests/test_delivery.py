@@ -293,3 +293,153 @@ def test_public_lookup_requires_its_own_call(monkeypatch):
     monkeypatch.setattr(online, "urlopen", fail)
     with pytest.raises(ValueError):
         plan(Figure(molecules=[Item(name="this name is not in the offline table")]))
+
+
+def test_owned_trial_recovers_after_forced_exit_only(tmp_path, monkeypatch):
+    """Use a real subprocess so the owner cannot run any finally blocks."""
+    import os
+    import subprocess
+    import sys
+
+    from molquill import scratch
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    env = {**os.environ, "PYTHONPATH": str(Path(scratch.__file__).parents[1])}
+    child = r"""
+import os, tempfile, sys
+from molquill.scratch import temporary, trial_workspace
+tempfile.tempdir = sys.argv[1]
+with trial_workspace() as here, temporary(prefix="mq-replica-") as nested:
+    (here / "case").mkdir()
+    (here / "case" / "partial.png").write_bytes(b"partial")
+    assert os.path.dirname(nested)==str(here)
+    print(here,flush=True)
+    os._exit(42)
+"""
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", child, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+    )
+    assert result.returncode == 42, result.stderr
+    abandoned = Path(result.stdout.strip())
+    assert abandoned.parent == tmp_path and (abandoned / "case" / "partial.png").is_file()
+    unowned = tmp_path / "mq-trial-abcdefgh"
+    unowned.mkdir()
+    (unowned / "case").mkdir()
+    (unowned / "case" / "original").write_bytes(b"keep")
+    with scratch.trial_workspace() as active:
+        assert not abandoned.exists()
+        with scratch.temporary() as path:
+            assert Path(path).parent == active
+            with scratch.trial_workspace():
+                assert active.exists() and Path(path).exists()
+    assert (unowned / "case" / "original").read_bytes() == b"keep"
+    assert list(tmp_path.iterdir()) == [unowned]
+
+
+@pytest.mark.parametrize(
+    ("ends", "timeout", "expected"), [(0, 90, 0), (37, 90, 37), (300, 90, 75), (300, 5, 5)]
+)
+def test_native_post_export_grace_is_bounded_and_never_touches_a_document(
+    monkeypatch, ends, timeout, expected
+):
+    from types import SimpleNamespace
+
+    clock = [0.0]
+
+    def delay(seconds):
+        assert 0 < seconds <= 1.2
+        clock[0] += seconds
+
+    monkeypatch.setattr(native, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=delay))
+    monkeypatch.setattr(native, "_busy", lambda: clock[0] < ends)
+    native._wait_after_export(timeout)
+    assert expected <= clock[0] < expected + 1.21
+
+
+def test_trial_rejects_a_mirror_and_ez_change_without_retaining_the_sheet(tmp_path, monkeypatch):
+    from trial import run
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    sm = "C[C@H](O)/C=C/C"
+    args = ["draw", "--smiles", sm, "--pixels", "740"]
+    result = run([*args, "--verify-sdf"])
+    sheet = result["chemical_checks"]["primary"]
+    assert result["ok"] and result["coverage"]["graph_positions_unchecked"] == 1
+    assert sheet["sdf_records"] == sheet["molfile_inchi_checks"] == 1
+    assert sheet["evidence"] is None and sheet["sdf_bytes_in_memory"] > 0
+    assert not list(tmp_path.iterdir())
+    doc = tmp_path / "independent.json"
+    for other, same, mirror in (
+        (sm, True, []),
+        (sm.replace("@", "@@"), False, [1]),
+        (sm.replace("/C=C/", "/C=C\\"), False, []),
+        ("C[C@H](O)C=CC", False, []),
+        ("C[C@H](O)CC=C", False, []),
+        ("C[C@H](O)/C=C/CC", False, []),
+    ):
+        binding = {
+            "source_cdxml_sha256": sheet["source_cdxml_sha256"],
+            "evidence": [{"position": 1, "source": "test control", "smiles": other}],
+        }
+        data = json.dumps(binding).encode()
+        doc.write_bytes(data)
+        result = run([*args, "--against", str(doc)])
+        assert result["ok"] == same
+        assert result["coverage"]["graph_positions_compared"] == 1
+        evidence = result["chemical_checks"]["primary"]["evidence"]
+        assert evidence["discrepant_positions"] == ([] if same else [1])
+        assert evidence["mirror_positions"] == mirror
+        if other == "C[C@H](O)CC=C":
+            assert evidence["bond_order_discrepancies"] == [1]
+            (diagnostic,) = evidence["bond_order_checks"]
+            assert diagnostic["same_formula"] and not diagnostic["ambiguous"]
+            assert diagnostic["minimum_changed_bonds"] == len(diagnostic["changes"]) == 2
+            assert "stereo.html" not in json.dumps(diagnostic)
+        else:
+            assert not evidence["bond_order_discrepancies"]
+        assert list(tmp_path.iterdir()) == [doc] and doc.read_bytes() == data
+
+
+def test_trial_cannot_rebind_evidence_or_count_a_formula_as_a_graph(tmp_path, monkeypatch):
+    from trial import run
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    args = ["draw", "--smiles", "CCC", "--pixels", "740"]
+    doc = tmp_path / "ion.json"
+    first = run([*args, "--verify-sdf"])["chemical_checks"]["primary"]
+    binding = {
+        "source_cdxml_sha256": first["source_cdxml_sha256"],
+        "evidence": [{"position": 1, "source": "test control", "formula": "C3H8"}],
+    }
+    doc.write_text(json.dumps(binding), "utf8")
+    result = run([*args, "--against", str(doc)])
+    assert result["ok"] and result["coverage"]["graph_positions_compared"] == 0
+    assert result["coverage"]["graph_positions_unchecked"] == 1
+    with pytest.raises(Mismatch, match="another CDXML"):
+        run(["draw", "--smiles", "CCCC", "--against", str(doc)])
+    with pytest.raises(ValueError, match="without a second sheet"):
+        run([*args, "--against-variant", str(doc)])
+    with pytest.raises(ValueError, match="one evidence"):
+        run([*args, "--against", str(doc), "--against", str(doc)])
+    assert list(tmp_path.iterdir()) == [doc]
+
+
+def test_trial_coverage_uses_primary_for_shared_positions():
+    from trial import _coverage
+
+    sheets = {
+        "primary": {"sdf_records": 3, "evidence": {"stereo_graph_positions_unchecked": [1]}},
+        "variant-2": {
+            "sdf_records": 3,
+            "variants": [{"position": 2}, {"position": 3}],
+            "evidence": {"stereo_graph_positions_unchecked": [2]},
+        },
+    }
+    result = _coverage(sheets)
+    assert result["counted_positions"] == 5
+    assert result["graph_positions_compared"] == 3
+    assert result["graph_positions_unchecked"] == 2

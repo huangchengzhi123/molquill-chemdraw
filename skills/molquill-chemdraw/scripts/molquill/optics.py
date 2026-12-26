@@ -5,13 +5,13 @@ import importlib.util
 import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageOps
 from rdkit import Chem, rdBase
 
 from .chemistry import canonical, check_scope
+from .scratch import temporary
 
 VERSION = "1.0.1"
 JAR = f"molvec-{VERSION}-jar-with-dependencies.jar"
@@ -69,7 +69,7 @@ def setup(local: Path | None = None):
         dst.parent.mkdir(parents=True, exist_ok=True)
         with dst.open("xb") as f:
             f.write(data)
-    with tempfile.TemporaryDirectory() as tmp:
+    with temporary() as tmp:
         _run(Path(tmp), ["-h"], 15)
     return {"ok": True, "engine": "NCATS MolVec", "version": VERSION, "sha256": SHA, "source": URL}
 
@@ -144,7 +144,7 @@ def recognize(crops: list[Image.Image], scales=(440, 650, 900, 320)):
     if not 1 <= len(crops) <= 16:
         raise ValueError("Use 1–16 isolated structures per optical job")
     result = []
-    with tempfile.TemporaryDirectory(prefix="mq-ocr-") as td:
+    with temporary(prefix="mq-ocr-") as td:
         folder = Path(td)
         src = folder / "input"
         dst = folder / "mols"

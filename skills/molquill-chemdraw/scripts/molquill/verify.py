@@ -208,25 +208,53 @@ def _display_marks(root, page, stage):
     # ChemDraw stores a simple rule as a headless arrow plus a legacy graphic.
     # Use the live object. Require a separate matching line for every segment.
     strokes = [
-        _numbers(g, "BoundingBox")
+        (_numbers(g, "BoundingBox"), float(g.get("LineWidth", root.get("LineWidth", "0"))))
         for g in graphics
         if g.get("GraphicType") == "Line" and not g.get("SupersededBy")
     ]
     strokes.extend(
-        (*_numbers(a, "Tail3D")[:2], *_numbers(a, "Head3D")[:2])
+        (
+            (*_numbers(a, "Tail3D")[:2], *_numbers(a, "Head3D")[:2]),
+            float(a.get("LineWidth", root.get("LineWidth", "0"))),
+        )
         for a in root.findall("./page/arrow")
         if abs(float(a.get("AngularSize", "0"))) <= 0.01
         and a.get("ArrowheadHead", "None") == a.get("ArrowheadTail", "None") == "None"
     )
     for rule in (s for s in page.shapes if s.kind == "rule"):
         p = (rule.start, rule.y, rule.end, rule.y if rule.end_y is None else rule.end_y)
-        for box in strokes:
+        for box, width in strokes:
+            if rule.line_width is not None and not abs(width - rule.line_width) < 0.024:
+                continue
             if _near(p, box) or _near((*p[2:], *p[:2]), box):
-                strokes.remove(box)
+                strokes.remove((box, width))
                 counts["rules"] += 1
                 break
         else:
             raise Mismatch(f"{stage} changed or lost a rule")
+    palette = root.findall("./colortable/color")
+    for mark in (s for s in page.shapes if s.kind == "disc"):
+        expected = [int(mark.color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        for circle in circles:
+            centre = _numbers(circle, "Center3D")[:2]
+            end = _numbers(circle, "MajorAxisEnd3D")[:2]
+            if not _near((mark.start, mark.y), centre) or len(end) != 2:
+                continue
+            if abs(math.dist(centre, end) - (mark.end - mark.start)) > 0.13:
+                continue
+            try:
+                index = int(circle.get("color", "0")) - 2
+                if not 0 <= index < len(palette):
+                    continue
+                actual = [float(palette[index].get(c, "0")) for c in "rgb"]
+            except ValueError:
+                continue
+            if all(abs(a - b) < 0.009 for a, b in zip(actual, expected, strict=True)):
+                counts["site_highlights"] += 1
+                circles.remove(circle)
+                break
+        else:
+            raise Mismatch(f"{stage} lost, moved or recoloured an atom highlight")
     frames = [s for s in page.shapes if s.kind == "frame"]
     for frame in frames:
         corners = (frame.start, frame.y, frame.end, frame.end_y)
@@ -261,7 +289,7 @@ def _display_marks(root, page, stage):
 
 def _check_links(root, page, stage, allow_inferred):
     # Some ChemDraw versions link a step to a legacy graphic superseded by its arrow.
-    shapes = {s.tag: s for s in page.shapes if s.kind not in ("rule", "frame")}
+    shapes = {s.tag: s for s in page.shapes if s.kind not in ("rule", "disc", "frame")}
     arrows = {a.get("id"): a for a in root.findall("./page/arrow")}
     aliases = {
         g.get("id"): g.get("SupersededBy")
@@ -381,7 +409,7 @@ def inspect_xml(
     expected_arrows = [
         (*arrow_styles[s.kind], s.start, s.y, s.end, s.y if s.end_y is None else s.end_y)
         for s in page.shapes
-        if s.kind not in ("rule", "frame", "arc", "correlation", "curved_arrow")
+        if s.kind not in ("rule", "disc", "frame", "arc", "correlation", "curved_arrow")
     ]
     actual = list(_arrows(root).elements())
     for want in expected_arrows:

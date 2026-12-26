@@ -99,6 +99,19 @@ def _worker(folder: Path, single: bool):
                 app.Quit()
 
 
+def _wait_after_export(timeout):
+    """Wait only after our worker succeeds. Never attach to an existing session.
+
+    Windows sometimes retains a single exit thread for over 25 seconds.
+    A second sheet must recheck availability before opening any document.
+    """
+    deadline = time.monotonic() + min(75, max(0, timeout))
+    interval = 0.4
+    while time.monotonic() < deadline and _busy():
+        time.sleep(min(interval, max(0, deadline - time.monotonic())))
+        interval = min(1.2, interval * 1.3)
+
+
 def export(folder: Path, single: bool, timeout=90):
     if os.name != "nt":
         raise RuntimeError("Native output requires Windows ChemDraw")
@@ -128,9 +141,7 @@ def export(folder: Path, single: bool, timeout=90):
         raise RuntimeError(f"ChemDraw conversion failed: {error}")
     # COM can return before the desktop process releases its automation registration.
     # Never kill the process, even if another user session starts during this wait.
-    deadline = time.monotonic() + 25
-    while _busy() and time.monotonic() < deadline:
-        time.sleep(0.4)
+    _wait_after_export(timeout)
     names = ["figure.cdx", "reopened.cdxml", "export.svg"]
     if single:
         names.append("reopened.mol")

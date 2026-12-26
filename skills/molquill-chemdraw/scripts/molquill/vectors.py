@@ -84,6 +84,10 @@ def _canvas(recipe, dims, bond, fs, items, captions, lines, trace):
     lines = [
         v.model_copy(update={"start": absolute(v.start), "end": absolute(v.end)}) for v in lines
     ]
+    if recipe.method == "auto" and recipe.read_arrows and not recipe.lines:
+        from .inktext import non_step_graphics
+
+        lines = non_step_graphics(lines, trace, bond)
     thick = [
         max(e.w0, e.w1) * bond
         for sk, _ in items
@@ -106,6 +110,9 @@ def _canvas(recipe, dims, bond, fs, items, captions, lines, trace):
     ):
         pitch = min(pitch, round(0.14 * bond, 3))
     canvas = Canvas(
+        ring_legend=trace.get("ring_legend", {}).get("abbreviation")
+        if captions and lines
+        else None,
         width=round(float(size[0]), 4),
         height=round(float(size[1]), 4),
         bond=bond,
@@ -146,7 +153,7 @@ def _outlined_source(src, c, recipe, *, insets=None):
     return marks, dims, bond, recipe.font or _font(marks, bond)
 
 
-def _discover(marks, used, gray, factor, fs, bond, dims, trace, *, auto=False):
+def _discover(marks, used, gray, factor, fs, bond, dims, trace, *, auto=False, legend=None):
     """Propose molecular regions from connected strokes, retaining exact path IDs.
 
     A molecule's text can share a bounding rectangle with its neighbour or an
@@ -174,9 +181,24 @@ def _discover(marks, used, gray, factor, fs, bond, dims, trace, *, auto=False):
             stack.extend(j for j, _ in sk.nodes[pos].edges if j not in vertices)
         assigned.update(vertices)
         components.append(vertices)
+    if auto and legend is not None:
+        from .benzyl import find_key
+
+        if key := find_key(sk, components, art, fs / bond, dims / bond):
+            legend.update(key)
+            used.update(key["paths"])
+            trace["ring_legend"] = {"abbreviation": key["label"], "paths": sorted(key["paths"])}
+            trace.setdefault("annotation_only", []).append(
+                {
+                    "reason": "Benzyl substituent definition with a wavy attachment boundary.",
+                    "paths": sorted(key["paths"]),
+                }
+            )
     trace["isolated_stroke_paths"] = []
     selected = []
     for vertices in components:
+        if legend and vertices == legend["vertices"]:
+            continue
         edges = [e for a, b, e in sk.links if a in vertices]
         ids = {i for e in edges for i in e.ids}
         if ids and ids.issubset(skip):
@@ -240,10 +262,15 @@ def _dangling_text(tokens, fs, bond, records):
                 pt = np.asarray(node["xy"])
                 delta = pt - nodes[edge[b]]["xy"]
                 if norm(delta) > 0.08:
-                    tips.append((index, edge[a], pt, unit(delta)))
+                    extended = (
+                        edge.get("kind") == "hash"
+                        and len(edge.get("paths", ())) >= 5
+                        and norm(delta) > 1.06
+                    )
+                    tips.append((index, edge[a], pt, unit(delta), extended))
     if not tips:
         return []
-    points = np.array([pt for _, _, pt, _ in tips])
+    points = np.array([t[2] for t in tips])
     hits = []
     seen = set()
     for word in tokens:
@@ -251,13 +278,15 @@ def _dangling_text(tokens, fs, bond, records):
             if not letter.char.isalpha() or letter.mark.ext[1] < 0.39 * fs:
                 continue
             pos = letter.pos / bond
-            for k in np.where((np.abs(points - pos) < 0.74).all(1))[0]:
-                idx, vertex, pt, direction = tips[k]
+            for k in np.where((np.abs(points - pos) < 1.19).all(1))[0]:
+                idx, vertex, pt, direction, extended = tips[k]
                 if (idx, vertex) in seen:
                     continue
                 advance = (pos - pt) @ direction
                 error = abs((pos - pt) @ perp(direction))
-                if not (-0.02 < advance < 0.70 and error < min(0.235, 0.115 + 0.38 * advance)):
+                if not (
+                    -0.02 < advance < 0.70 and error < min(0.235, 0.115 + 0.38 * advance)
+                ) and not (extended and 0.70 <= advance < 1.16 and error < 0.10):
                     continue
                 seen.add((idx, vertex))
                 hits.append(
@@ -273,6 +302,42 @@ def _dangling_text(tokens, fs, bond, records):
     return hits
 
 
+def _printed_condition(hit, record, trace):
+    """A full-length methyl branch above a separate comma-delimited conditions line."""
+    if hit["advance_bonds"] < 0.55 or hit["text"] not in (
+        "DIC",
+        "DCC",
+        "THF",
+        "DMF",
+        "DMSO",
+        "DIPEA",
+    ):
+        return False
+    sketch = record["trace"]
+    vertex = hit["vertex"]
+    edges = [b for b in sketch["bonds"] if vertex in (b["from"], b["to"])]
+    if len(edges) != 1 or edges[0]["kind"] != "plain" or edges[0]["double"]:
+        return False
+    edge = edges[0]
+    delta = (
+        np.asarray(sketch["vertices"][vertex]["xy"])
+        - sketch["vertices"][edge["to"] if edge["from"] == vertex else edge["from"]]["xy"]
+    )
+    if not 0.96 < np.linalg.norm(delta) < 1.05 or delta[1] < 0.94:
+        return False
+    for v in trace.get("caption_candidates", []):
+        first, sep, rest = v["caption"]["text"].partition(",")
+        if (
+            sep
+            and rest.strip()
+            and first == hit["text"]
+            and isinstance(v.get("origin"), int)
+            and v["origin"] < hit["path"] <= v["origin"] + 2 * len(first)
+        ):
+            return True
+    return False
+
+
 def _guard_labels(free, gray, factor, fs, bond, records, trace):
     from .glyphs import glyphs, words
 
@@ -280,6 +345,13 @@ def _guard_labels(free, gray, factor, fs, bond, records, trace):
         return False
     gs = glyphs(free, gray, factor, fs)
     hits = _dangling_text(words(gs, fs, gap=0.20), fs, bond, records)
+    conditions = [h for h in hits if _printed_condition(h, records[h["position"] - 1], trace)]
+    if conditions:
+        trace["nearby_reagent_captions"] = conditions
+        trace.setdefault("warnings", []).append(
+            "Review reagent captions close to a full-length terminal bond."
+        )
+        hits = [h for h in hits if h not in conditions]
     if not hits:
         return False
     trace["unconnected_labels"] = hits
@@ -368,13 +440,35 @@ def vector_trace(src, c, recipe, *, choice=0):
         marks, framed, notes = panels(marks, gray, scale / bond, fs, bond, dims, trace)
     found = arrows(marks, dims, bond)
     found.extend(framed)
-    found.extend(decorations(marks, dims, bond))
+    barred = []
     if recipe.method == "auto":
-        from .inktext import elbow_arrows, illustrative_marks, converging_tails
+        from .inktext import barred_arrows, dashed_arrows, shadow_frames
+
+        barred = barred_arrows(marks, dims, bond, found)
+        if recipe.read_arrows and not recipe.lines:
+            before = len(found)
+            found.extend(dashed_arrows(marks, dims, bond))
+            dashed = [i for i in range(before, len(found)) if found[i][0].kind == "forward"]
+            if dashed:
+                trace["dashed_arrow_indices"] = dashed
+                trace.setdefault("warnings", []).append(
+                    "Dashed arrows are graphical indications only. Check the proposed sequence in the source."
+                )
+        found.extend(shadow_frames(marks, dims, bond))
+    taken = {i for _, ids in found for i in ids}
+    found.extend(decorations([p for p in marks if p.idx not in taken], dims, bond))
+    if recipe.method == "auto":
+        from .inktext import converging_tails, elbow_arrows, illustrative_marks
 
         found.extend(converging_tails(marks, dims, bond, found))
         found.extend(illustrative_marks(marks, dims, bond))
         found.extend(elbow_arrows(marks, dims, bond, {i for _, paths in found for i in paths}))
+        from .inktext import connected_tails, curved_connections, orthogonal_rules, retro_rules
+
+        found.extend(retro_rules(marks, dims, bond, {i for _, paths in found for i in paths}))
+        found.extend(
+            curved_connections(marks, dims, bond, {i for _, paths in found for i in paths})
+        )
     used = {i for _, ids in found for i in ids}
     items = []
     records = []
@@ -408,6 +502,12 @@ def vector_trace(src, c, recipe, *, choice=0):
         annotations.extend(metal)
         annotations.extend(dots)
         found.extend(vectors)
+        from .inktext import return_rules
+
+        for detector in (connected_tails, return_rules, orthogonal_rules):
+            for line, ids in detector(marks, dims, bond, found):
+                found.append((line, ids))
+                used.update(ids)
         if insets:
             from .inkfeatures import isolate_insets
 
@@ -428,16 +528,27 @@ def vector_trace(src, c, recipe, *, choice=0):
 
         positional = positional_evidence(marks, used, bond, fs, dims, gray, factor)
     brackets = list(pairs(marks, gray, bond, scale, fs))
+    legend = {}
     regions = (
-        _discover(marks, used, gray, factor, fs, bond, dims, trace, auto=auto)
+        _discover(marks, used, gray, factor, fs, bond, dims, trace, auto=auto, legend=legend)
         if recipe.detect_regions
         else [(r, None) for r in recipe.molecules]
     )
+    if legend:
+        found.extend((line, []) for line in legend["lines"])
+        annotations.extend(
+            (c.model_copy(update={"size": fs}), note) for c, note in legend["captions"]
+        )
     if extra:
         regions.extend(extra)
         regions.sort(key=lambda p: (p[0].box[1], p[0].box[0]))
         trace["automatic_regions"] = len(regions)
     table = None
+    groups = []
+    if auto and recipe.read_captions and recipe.detect_regions and recipe.read_arrows:
+        from .variableink import free_groups, process
+
+        groups = free_groups(marks, gray, factor, fs, bond, used, regions)
     if auto and recipe.read_captions and not positional:
         from .legends import find_table
 
@@ -479,6 +590,10 @@ def vector_trace(src, c, recipe, *, choice=0):
                     else measure(region, gray, scale, fs / bond, edits=edits, auto=auto)
                 )
             )
+            if auto:
+                from .benzyl import apply_key
+
+                apply_key(sk, legend.get("label"))
             if auto and charges:
                 apply_charges(sk, charges)
             used.difference_update(sk.released)
@@ -488,7 +603,30 @@ def vector_trace(src, c, recipe, *, choice=0):
                 annotations.extend(
                     hydrochloride(sk, marks, used, gray, factor, fs, bond, dims, rec)
                 )
-            if table:
+            if (
+                groups
+                and isinstance(group, list)
+                and process(
+                    sk,
+                    groups,
+                    table,
+                    rec,
+                    trace,
+                    choice,
+                    used,
+                    marks,
+                    gray,
+                    factor,
+                    fs,
+                    bond,
+                    dims,
+                    found,
+                    annotations,
+                )
+            ):
+                records.pop()
+                continue
+            if table and not table.get("stacked"):
                 from .legends import apply_table
 
                 apply_table(sk, table, rec, trace, choice, used)
@@ -565,17 +703,32 @@ def vector_trace(src, c, recipe, *, choice=0):
         except (ValueError, RuntimeError, IndexError) as exc:
             rec["issue"] = str(exc)[:400]
             rec["confidence"] = "unresolved"
+    if not records:
+        raise ValueError(
+            "Only generic structures found. Supply identities before molecular export."
+        )
     if signals:
         locations = [s["paths"][0] for r in records for s in r.get("single_electrons", [])]
         if sorted(locations) != sorted(ids[0] for _, ids in signals):
             raise ValueError("Unresolved dot and single-barb arrow. Review the radical position.")
     free = [m for m in marks if m.idx not in used]
+    if auto and recipe.read_arrows and not recipe.lines:
+        from .inktext import site_highlights
+
+        for line, paths, site in site_highlights(free, records, dims, bond):
+            found.append((line, paths))
+            used.update(paths)
+            trace.setdefault("site_highlights", []).append(site)
+        if trace.get("site_highlights"):
+            free = [m for m in free if m.idx not in used]
     read = read_captions(free, gray, factor, fs, dims) if recipe.read_captions and not hints else []
     read.extend(annotations)
     read.extend(notes)
     if table:
-        from .legends import highlight_table
+        from .legends import _check_range, highlight_table
 
+        if table.get("numbered"):
+            _check_range(table, records)
         if not trace.get("variant_tables"):
             raise ValueError("No supported bond end for the printed substituent table.")
         highlight_table(read, trace)
@@ -598,6 +751,8 @@ def vector_trace(src, c, recipe, *, choice=0):
     captions = recipe.captions or [t for t, _ in read]
     lines = recipe.lines or ([v for v, _ in found] if recipe.read_arrows else [])
     crossed = _no_reaction(captions, lines, dims, bond)
+    if barred and recipe.read_arrows and not recipe.lines:
+        crossed = sorted(set(crossed + barred))
     if crossed:
         trace["no_reaction_line_indices"] = crossed
         if any(lines[i].reactants for i in crossed):

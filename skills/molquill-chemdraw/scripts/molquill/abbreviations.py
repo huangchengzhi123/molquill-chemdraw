@@ -12,6 +12,7 @@ DIRECTIONAL = {"CN", "NC", "NCS", "SCN"}
 # The dummy atom is the external neighbour. No entry here can change the input chemistry.
 PATTERNS = {
     "COOH": "C(=O)O",
+    "ZnCl": "[Zn]Cl",
     "CHN2": "C=[N+]=[N-]",
     "Si(OEt)3": "[Si](OCC)(OCC)OCC",
     "NHFmoc": "NC(=O)OCC1c2ccccc2-c2ccccc21",
@@ -75,12 +76,14 @@ PATTERNS = {
     "TBS": "[Si](C)(C)C(C)(C)C",
     "OTBDMS": "O[Si](C)(C)C(C)(C)C",
     "OTBDPS": "O[Si](C(C)(C)C)(c1ccccc1)c1ccccc1",
+    "OSiPh2t-Bu": "O[Si](C(C)(C)C)(c1ccccc1)c1ccccc1",
     "TBDPS": "[Si](C(C)(C)C)(c1ccccc1)c1ccccc1",
     "SeMe": "[Se]C",
     "C(OEt)3": "C(OCC)(OCC)OCC",
     "OTMS": "O[Si](C)(C)C",
     "TMS": "[Si](C)(C)C",
     "OTES": "O[Si](CC)(CC)CC",
+    "TIPS": "[Si](C(C)C)(C(C)C)C(C)C",
     "OTIPS": "O[Si](C(C)C)(C(C)C)C(C)C",
     "OPMB": "OCc1ccc(OC)cc1",
     "OMOM": "OCOC",
@@ -106,7 +109,10 @@ LEFT_FORMS = {
     "SCN": "NCS",
     "CHO": "OHC",
     "Ot-Bu": "t-BuO",
+    "OMs": "MsO",
     "CO2H": "HO2C",
+    "COOH": "HOOC",
+    "OSiPh2t-Bu": "t-BuPh2SiO",
     "OTf": "TfO",
     "CH3": "H3C",
     "SiMe3": "Me3Si",
@@ -142,6 +148,16 @@ LEFT_FORMS = {
     "OTBDPS": "TBDPSO",
 }
 
+# An unqualified Cl2Bn label alone cannot locate its chlorines. Use a
+# positional key internally, and retain the drawing's short label in the legend.
+CHLOROBENZYL = {}
+for _a, _b in ((2, 3), (2, 4), (2, 5), (2, 6), (3, 4), (3, 5)):
+    _name = f"O({_a},{_b}-Cl2Bn)"
+    _benzyl = "Cc1" + "".join("c(Cl)" if i in (_a, _b) else "c" for i in range(2, 7)) + "1"
+    CHLOROBENZYL[_name] = _benzyl
+    PATTERNS[_name] = "O" + _benzyl
+    LEFT_FORMS[_name] = "Cl2BnO"
+
 
 @dataclass(frozen=True)
 class Group:
@@ -151,6 +167,7 @@ class Group:
     members: tuple[int, ...]
     left: bool = False
     number: int | None = None
+    ring_legend: bool = False
 
 
 def groups(mol, requests, sites=None, left=(), numbered=None):
@@ -229,8 +246,12 @@ def printed_group(group, x, neighbor_x):
     if group.number:
         r = "R" + "⁰¹²³⁴⁵⁶⁷⁸⁹"[group.number]
         return r + "O" if group.left else "O" + r
+    if group.label in CHLOROBENZYL and not group.ring_legend:
+        return group.label[1:] + "O" if group.left else group.label
     if group.left:
         return LEFT_FORMS[group.label]
+    if group.label in CHLOROBENZYL:
+        return "OBnCl2"
     return "t-BuNH" if group.label == "NHt-Bu" and x < neighbor_x else group.label
 
 
@@ -277,10 +298,13 @@ def collapse(f, groups, uid, theme):
             float(first.get("p").split()[0]),
             float(atoms[group.neighbour].get("p").split()[0]),
         )
-        if group.left or (label != group.label and not group.number):
+        if group.left or label == "t-BuNH":
             outer.set("LabelDisplay", "Right")
         if group.number:
             runs = ((label, "0"),)
+        elif group.label in CHLOROBENZYL and not group.ring_legend:
+            pre, post = label.split("Cl2")
+            runs = ((pre, "0"), ("Cl2", "96"), (post, "0"))
         elif group.label == "NHt-Bu":
             pre, post = label.split("t")
             runs = ((pre, "96"), ("t", "98"), (post, "96"))
@@ -307,7 +331,13 @@ def abbreviated_view(mol, groups):
         x = mol.GetConformer().GetAtomPosition(g.anchor).x
         nx = mol.GetConformer().GetAtomPosition(g.neighbour).x
         label = printed_group(g, x, nx)
-        if not g.number:
+        if g.label in CHLOROBENZYL and not g.ring_legend:
+            label = label.replace("Cl2", "Cl<sub>2</sub>")
+        elif g.number:
+            # RDKit's vector font leaves blank paths for Unicode superscripts.
+            # Give its atom-label parser an explicit, raised ASCII numeral.
+            label = label.replace("⁰¹²³⁴⁵⁶⁷⁸⁹"[g.number], f"<sup>{g.number}</sup>")
+        else:
             label = re.sub(r"(\d+)", r"<sub>\1</sub>", label)
         atom.SetProp("atomLabel", label)
         atom.SetNoImplicit(True)

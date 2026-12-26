@@ -1,7 +1,6 @@
 """Bracketed companion for expanded repeats. The main drawing always stays explicit."""
 
 import json
-import tempfile
 from copy import deepcopy
 from itertools import count
 from pathlib import Path
@@ -14,6 +13,7 @@ from .cdxml import _p
 from .pipeline import _digest, check_folder, json_bytes, plan
 from .replica import _space_expansions
 from .schema import Figure, Item, Pose
+from .scratch import temporary
 from .verify import Mismatch, _compare, _near, _numbers, decode, inspect_native, load_xml
 
 
@@ -117,7 +117,20 @@ def _bracket(data, specs, width):
             )
             if k:
                 g.set("BracketUsage", "MultipleGroup")
-                g.set("RepeatCount", str(rep["count"]))
+                # ChemDraw rebuilds the group from its visible bracket tag.
+                # A RepeatCount on the graphic alone can revert to two.
+                tag = ET.SubElement(g, "objecttag", TagType="Unknown", Name="bracketusage")
+                scale = float(root.get("BondLength", "14.4"))
+                size = float(np.clip(float(root.get("LabelSize", "10")) * 0.74, 3, 36))
+                point = _p(x + 0.29 * scale, v + 0.15 * scale)
+                if "number_box" in rep and "origin" in spec:
+                    rect = np.array(rep["number_box"]) * scale + np.tile(spec["origin"], 2)
+                    size = float(np.clip((rect[3] - rect[1]) / 0.716, 3, 36))
+                    point = _p(rect[0], rect[3])
+                t = ET.SubElement(tag, "t", p=point, CaptionLineHeight="variable")
+                ET.SubElement(t, "s", font="3", size=f"{size:.3f}", color="0").text = str(
+                    rep["count"]
+                )
             att = ET.SubElement(group, "bracketattachment", id=next(uid), GraphicID=g.get("id"))
             ET.SubElement(
                 att, "crossingbond", id=next(uid), BondID=edge.get("id"), InnerAtomID=inner
@@ -177,6 +190,17 @@ def _check_groups(data, specs, expected):
                 or not _near(_numbers(graphic, "BoundingBox"), (x, y, x, v) if k else (x, v, x, y))
             ):
                 raise Mismatch("Bracket type or location changed")
+            tags = graphic.findall("objecttag[@Name='bracketusage']")
+            if k:
+                if (
+                    graphic.get("BracketUsage") != "MultipleGroup"
+                    or len(tags) != 1
+                    or len(tags[0].findall("t")) != 1
+                    or "".join(tags[0].find("t").itertext()).strip() != str(rep["count"])
+                ):
+                    raise Mismatch(f"Incorrect visible repeat count on structure {j + 1}")
+            elif tags:
+                raise Mismatch("Duplicate repeat count on the other bracket")
         # Copy the actual saved atoms and internal bonds. The template supplies
         # the placement only. A fresh parser must recover every original E/Z.
         orig = {n.get("id"): n for n in frag.findall("n")}
@@ -292,7 +316,7 @@ def companion(folder: Path, out: Path, pixels=2400, *, engine="auto"):
 
 
 def _desktop(files, entries, page, doc, specs, expected):
-    with tempfile.TemporaryDirectory(prefix="mq-") as temp:
+    with temporary(prefix="mq-") as temp:
         stage = Path(temp)
         (stage / "figure.cdxml").write_bytes(doc)
         # ChemDraw's MOL representation is an additional check only on the

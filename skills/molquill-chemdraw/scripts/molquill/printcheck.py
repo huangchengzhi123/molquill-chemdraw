@@ -95,8 +95,186 @@ def hydrochloride(sketch, marks, used, gray, factor, fs, bond, dims, record):
     return [(caption, {"origin": dot.idx, "annotation": True})]
 
 
+def _racemate_labels(read, items, records, trace, dims, bond):
+    """Link an explicit racemate label to one depiction, never infer a mixture.
+
+    The label must be a numbered caption underneath the molecule or part
+    of its selected substituent row. A yield, error bar or optical sign
+    alone is insufficient. Do not change the hand shown in the paper.
+    """
+    hints = {}
+    seen = []
+    boxes = []
+    for j, (sk, _) in enumerate(items):
+        pts = np.array([n.xy for n in sk.nodes])
+        boxes.append((pts.min(0), pts.max(0), pts))
+        variant = records[j].get("variant", {})
+        for row in variant.get("rows", []):
+            if row.get("racemate") and row.get("compound") == variant.get("compound"):
+                hints.setdefault(j, []).append(
+                    dict(compound=row["compound"], origin=row.get("origin"), source="variant row")
+                )
+    for cap, info in read:
+        compact = re.sub(r"[~*{}\s]", "", cap.text)
+        tag = re.fullmatch(r"(?:\(±\)[−-]?|rac[−-])(\d{1,4}[a-zA-Z]?)", compact, re.I)
+        if not tag:
+            # Some captions put the compound number after a name or series letter.
+            # Require both the complete mixture marker and the final parenthesized ID.
+            tag = re.fullmatch(
+                r"(?:\(±\)[−-]?|rac[−-])[A-Za-zα-ω][A-Za-zα-ω0-9′'−-]{2,60}\((\d{1,4}[A-Za-z]?)\)",
+                compact,
+                re.I,
+            )
+        if not tag:
+            continue
+        if any(
+            row.get("origin") is not None and row["origin"] == info.get("origin")
+            for rec in records
+            for row in rec.get("variant", {}).get("rows", [])
+        ):
+            continue
+        seen.append(compact)
+        if "x0" not in info or "x1" not in info or info.get("worst_error", 1) > 0.26:
+            continue
+        x = (info["x0"] + info["x1"]) * 0.5 / bond
+        y = (cap.at[1] * dims[1] - 0.36 * cap.size) / bond
+        candidates = []
+        for j, (lo, hi, pts) in enumerate(boxes):
+            if records[j].get("variant"):
+                continue
+            gap = y - hi[1]
+            width = hi[0] - lo[0]
+            if not -0.50 < gap < 2.1 or x < lo[0] - 0.19 or x > hi[0] + 0.19:
+                continue
+            off = abs(x - (lo[0] + hi[0]) * 0.5) / max(1.0, width)
+            if off > 0.51:
+                continue
+            # Captions may sit under one side when a long substituent
+            # protrudes on the other. Require local support near the edge.
+            if off > 0.40 or gap < 0.10:
+                under = pts[
+                    (pts[:, 0] >= info["x0"] / bond - 0.10)
+                    & (pts[:, 0] <= info["x1"] / bond + 0.10)
+                ]
+                if not len(under) or not 0.25 < y - under[:, 1].max() < 1.95:
+                    continue
+            candidates.append(j)
+        if len(candidates) != 1:
+            continue
+        j = candidates[0]
+        hints.setdefault(j, []).append(
+            dict(compound=tag[1], origin=info.get("origin"), source="numbered caption")
+        )
+    linked = 0
+    for j, choices in hints.items():
+        if len(choices) != 1:
+            continue
+        records[j]["racemate_hint"] = choices[0]
+        linked += int(choices[0]["source"] == "numbered caption")
+    positions = [j + 1 for j, r in enumerate(records) if r.get("racemate_hint")]
+    if positions:
+        trace["racemate_positions"] = positions
+        trace.setdefault("warnings", []).append(
+            f"Printed racemate notation near positions {positions}. The graph preserves only the depicted hand."
+        )
+    if len(seen) > linked:
+        trace["unlinked_racemate_labels"] = len(seen) - linked
+        trace.setdefault("warnings", []).append(
+            "Some racemate labels lack a unique structure. Check the original, including excluded drawings."
+        )
+
+
+def _junction_changes(items, records, trace):
+    """Compare the same rooted pair of rings, without assuming a reaction mapping.
+
+    An H or a terminal carbon on the projected ring junction may change
+    the formula while the perspective and all local faces look plausible.
+    Only suggest a comparison. Never complete, invert, or remove a branch.
+    """
+    buckets = {}
+    for pos, ((sketch, decoded), record) in enumerate(zip(items, records, strict=True), 1):
+        centres = record.get("chair_projection", {}).get("centres", [])
+        if not centres:
+            continue
+        mol = decoded[0]
+        for site in centres:
+            if site.get("projection") != "crossed chairs":
+                continue
+            i, k = site["vertex"], site["outside"]
+            rings = [set(r) for r in mol.GetRingInfo().AtomRings() if i in r]
+            if (
+                len(rings) != 2
+                or len(rings[0] & rings[1]) != 2
+                or k in rings[0] | rings[1]
+                or max(map(len, rings)) > 8
+            ):
+                continue
+            atom = mol.GetAtomWithIdx(k)
+            if atom.GetDegree() != 1 or atom.GetIsotope() or atom.GetFormalCharge():
+                continue
+            if atom.GetAtomicNum() == 1:
+                label = "H"
+            elif atom.GetAtomicNum() == 6 and atom.GetTotalNumHs() == 3:
+                label = "Me"
+            else:
+                continue
+            # Compare isolated saturated rings, without using the rest of
+            # either molecule to break a symmetry between their junctions.
+            core = rings[0] | rings[1]
+            if any(mol.GetAtomWithIdx(j).GetAtomicNum() not in (6, 8) for j in core):
+                continue
+            marked = Chem.RWMol()
+            ids = {
+                j: marked.AddAtom(Chem.Atom(mol.GetAtomWithIdx(j).GetAtomicNum()))
+                for j in sorted(core)
+            }
+            bonds = [
+                b
+                for b in mol.GetBonds()
+                if b.GetBeginAtomIdx() in core and b.GetEndAtomIdx() in core
+            ]
+            if any(b.GetBondType() != Chem.BondType.SINGLE for b in bonds):
+                continue
+            for b in bonds:
+                marked.AddBond(
+                    ids[b.GetBeginAtomIdx()], ids[b.GetEndAtomIdx()], Chem.BondType.SINGLE
+                )
+            Chem.SanitizeMol(marked)
+            ranks = Chem.CanonicalRankAtoms(marked, breakTies=False, includeChirality=False)
+            if len({ranks[ids[j]] for j in rings[0] & rings[1]}) != 2:
+                continue
+            marked.GetAtomWithIdx(ids[i]).SetAtomMapNum(1)
+            key = Chem.MolToSmiles(marked)
+            buckets.setdefault(key, []).append(
+                dict(
+                    position=pos,
+                    vertex=i,
+                    outside=k,
+                    branch=label,
+                    printed=sketch.nodes[k].spelling or "bond end",
+                )
+            )
+    for rows in buckets.values():
+        if len(rows) < 3 or len({r["position"] for r in rows}) != len(rows):
+            continue
+        positions = {
+            key: [r["position"] for r in rows if r["branch"] == key] for key in ("H", "Me")
+        }
+        if not all(positions.values()):
+            continue
+        trace.setdefault("junction_series", []).append(positions)
+        for r in rows:
+            records[r["position"] - 1].setdefault("junction_branches", []).append(r)
+        trace.setdefault("warnings", []).append(
+            f"Similar fused rings show H at positions {positions['H']} and a methyl at {positions['Me']}. "
+            "Confirm the ring-junction branches in the original study. Their correspondence is provisional."
+        )
+
+
 def audit_printed(read, items, records, trace, dims, bond):
     """Associate only isolated, spatially unambiguous R/S letters with labelled centres."""
+    _racemate_labels(read, items, records, trace, dims, bond)
+    _junction_changes(items, records, trace)
     sites = []
     implicit = []
     for j, (sketch, result) in enumerate(items):

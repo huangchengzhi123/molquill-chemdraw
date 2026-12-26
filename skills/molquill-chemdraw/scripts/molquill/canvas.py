@@ -114,6 +114,19 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
             if tint.atom >= mol.GetNumAtoms() or tint.atom in entry.atom_ink:
                 raise ValueError("Expected a distinct atom index for each colour")
             entry.atom_ink[tint.atom] = tint.color
+            if tint.hydrogen_side:
+                atom = mol.GetAtomWithIdx(tint.atom)
+                if (
+                    atom.GetAtomicNum() not in (8, 16)
+                    or atom.GetDegree() != 1
+                    or atom.GetTotalNumHs() != 1
+                    or atom.GetFormalCharge()
+                    or atom.GetIsotope()
+                    or atom.GetNumRadicalElectrons()
+                    or any(tint.atom in g.members for g in entry.groups)
+                ):
+                    raise ValueError("Only a visible neutral OH or SH may use a hydrogen side.")
+                entry.hydrogen_sides[tint.atom] = tint.hydrogen_side
         for tint in pose.bond_ink:
             bond = _bond(mol, tint.atoms)
             if bond.GetIdx() in entry.bond_ink or (tint.bold and bond.HasProp("_mqWedgeFrom")):
@@ -199,6 +212,12 @@ def place(spec: Figure, entries: list[Entry]) -> Page:
     for i, line in enumerate(c.lines):
         x, y = point(line.start)
         u, v = point(line.end)
+        if line.kind == "disc":
+            r = u - x
+            if r > 0.48 * c.bond:
+                raise ValueError("An atom highlight must fit within one bond.")
+            point((x - r, y - r))
+            point((x + r, y + r))
         tag = f"a{i}"
         page.shapes.append(
             Shape(

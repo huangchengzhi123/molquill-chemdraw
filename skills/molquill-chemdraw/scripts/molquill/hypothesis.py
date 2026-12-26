@@ -154,7 +154,9 @@ def panels(marks, gray, factor, fs, bond, dims, trace):
         if any(q.idx in consumed for q in group) or not 32 < len(group) < 1150:
             continue
         face = _face_panel(group, p, gray, factor, fs, bond, dims)
-        if not face and (min(p.ext)<5*bond or not _proof(group, p, gray, factor, fs, bond, dims)):
+        if not face and (
+            min(p.ext) < 5 * bond or not _proof(group, p, gray, factor, fs, bond, dims)
+        ):
             continue
         lines, labels = face or _draw(group, frames, gray, factor, fs, bond, dims)
         ids = {q.idx for q in group + frames}
@@ -165,7 +167,9 @@ def panels(marks, gray, factor, fs, bond, dims, trace):
             dict(
                 box=(np.r_[p.lo, p.hi] / np.tile(dims, 2)).round(7).tolist(),
                 paths=sorted(ids),
-                reason="Re/Si face illustration with severed bonds. Editable graphical marks only. No molecule assigned." if face else "Titled transition-state model. Approximate editable lines and type only. No molecular graph, stereochemistry or reaction asserted.",
+                reason="Re/Si face illustration with severed bonds. Editable graphical marks only. No molecule assigned."
+                if face
+                else "Titled transition-state model. Approximate editable lines and type only. No molecular graph, stereochemistry or reaction asserted.",
             )
         )
         trace.setdefault("warnings", []).append(
@@ -173,24 +177,40 @@ def panels(marks, gray, factor, fs, bond, dims, trace):
         )
     return [p for p in marks if p.idx not in consumed], drawing, captions
 
-def _face_panel(group,p,gray,factor,fs,bond,dims):
+
+def _face_panel(group, p, gray, factor, fs, bond, dims):
     """Keep a labelled pair of faces with two open wavy cuts as illustration."""
     from .mechanism import _bent, wave
-    waves=[s for q in group if (s:=wave(q.scaled(bond),0.043)) is not None]
-    if len(waves)!=2 or any(v.kind=="forward" for v,_ in arrows(group,dims,bond)):
+
+    waves = [s for q in group if (s := wave(q.scaled(bond), 0.043)) is not None]
+    if len(waves) != 2 or any(v.kind == "forward" for v, _ in arrows(group, dims, bond)):
         return None
-    arrows_in = list(_bent(group,dims,bond))
-    if len(arrows_in)!=2:return None
-    words=read_captions(group,gray,factor,fs,dims,local=True,panel=True)
-    cues={_plain(c.text).casefold().replace(" ","").replace("−","-") for c,_ in words}
-    if not {"re-face","si-face"}.issubset(cues):return None
-    removed={i for _,ids in arrows_in for i in ids}|{w.ids[0] for w in waves}
-    lines,_=_draw([q for q in group if q.idx not in removed],[p],gray,factor,fs,bond,dims,face=True)
+    arrows_in = list(_bent(group, dims, bond))
+    if len(arrows_in) != 2:
+        return None
+    words = read_captions(group, gray, factor, fs, dims, local=True, panel=True)
+    cues = {_plain(c.text).casefold().replace(" ", "").replace("−", "-") for c, _ in words}
+    if not {"re-face", "si-face"}.issubset(cues):
+        return None
+    removed = {i for _, ids in arrows_in for i in ids} | {w.ids[0] for w in waves}
+    lines, _ = _draw(
+        [q for q in group if q.idx not in removed], [p], gray, factor, fs, bond, dims, face=True
+    )
     lines.extend(arrows_in)
     for w in waves:
         for i in range(6):
-            a,b=(w.a+(w.b-w.a)*(j/6) for j in (i,i+1))
-            lines.append((Vector(kind="arc",start=(a*bond/dims).round(7).tolist(),
-                end=(b*bond/dims).round(7).tolist(),color=w.color,sweep=146*(-1)**i,
-                line_width=round(max(0.05,0.043*bond),4)),set(w.ids)))
-    return lines,words
+            a, b = (w.a + (w.b - w.a) * (j / 6) for j in (i, i + 1))
+            lines.append(
+                (
+                    Vector(
+                        kind="arc",
+                        start=(a * bond / dims).round(7).tolist(),
+                        end=(b * bond / dims).round(7).tolist(),
+                        color=w.color,
+                        sweep=146 * (-1) ** i,
+                        line_width=round(max(0.05, 0.043 * bond), 4),
+                    ),
+                    set(w.ids),
+                )
+            )
+    return lines, words

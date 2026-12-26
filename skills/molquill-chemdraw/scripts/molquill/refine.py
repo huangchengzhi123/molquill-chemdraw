@@ -86,6 +86,59 @@ def skewed_doubles(sk, observations, gray, bond):
             sk.notes.append(f"Check parallel strokes at {i}–{j} after angle refinement.")
 
 
+def detached_doubles(sk, observations, parts, gray, bond):
+    """Locate an isolated inset after a midpoint fit through two ink bands.
+
+    For unlettered images, require that both strokes are straight, parallel
+    and continuously separated. A nearby underline is not a second bond.
+    """
+    import cv2
+
+    for (i, j, e), obs in zip(sk.links, observations, strict=True):
+        a, b = sk.nodes[i], sk.nodes[j]
+        if e.kind != "plain" or e.double or min(len(a.edges), len(b.edges)) < 2:
+            continue
+        u = unit(b.xy - a.xy)
+        mid = (a.xy + b.xy) / 2
+        votes = []
+        for p in parts:
+            if not 0.37 * bond < max(p.ext) < 1.01 * bond or norm(p.mid / bond - mid) > 0.29:
+                continue
+            xy = p.coords() / bond
+            local = xy - mid
+            along, across = local @ u, local @ perp(u)
+            offset = across.mean()
+            if (
+                not 0.53 < np.ptp(along) < 0.92
+                or np.ptp(across) > 0.12
+                or abs(along.mean()) > 0.13
+                or not 0.04 < abs(offset) < 0.25
+            ):
+                continue
+            axis = np.linalg.svd(xy - xy.mean(0), full_matrices=False)[2][0]
+            if abs(axis @ u) < 0.992 or np.ptp(local @ perp(axis)) > 0.083:
+                continue
+            axis *= np.sign(axis @ u)
+            side = perp(axis) * np.sign(offset)
+            t = np.linspace(-0.26, 0.26, 25)
+            x = np.arange(-8, 31) * 0.01
+            z = (
+                (xy.mean(0) + t[:, None, None] * axis - x[None, :, None] * side) * bond - 0.5
+            ).astype("float32")
+            profiles = cv2.remap(gray, z[:, :, 0], z[:, :, 1], cv2.INTER_LINEAR)
+            solid = np.mean(profiles > 124, axis=0)
+            second = int(np.argmax(solid[20:34])) + 20
+            if solid[8] < 0.90 or solid[second] < 0.90 or solid[(8 + second) // 2] > 0.06:
+                continue
+            votes.append((p.idx, "left" if offset > 0 else "right"))
+        if len(votes) > 1:
+            raise ValueError("Several parallel insets. Check for a triple bond.")
+        if votes:
+            idx, e.double = votes[0]
+            obs.update(candidate="double-" + e.double, inset_component=idx)
+            sk.notes.append(f"Check independent parallel inset at vertices {i}–{j}.")
+
+
 def fit(sk, gray, bond):
     """Small, bounded adjustments only. Never change topology or stereo marks."""
     pts = np.array([n.xy for n in sk.nodes])

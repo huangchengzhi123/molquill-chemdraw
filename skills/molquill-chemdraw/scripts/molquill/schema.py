@@ -16,7 +16,11 @@ class Spec(BaseModel):
     @model_validator(mode="after")
     def safe_text(self) -> Self:
         for key, value in vars(self).items():
-            if isinstance(value, str) and not value.isprintable() and key != "molblock":
+            if (
+                isinstance(value, str)
+                and not value.isprintable()
+                and key not in ("molblock", "xyz")
+            ):
                 raise ValueError(f"{key} must be a single printable line")
         return self
 
@@ -98,6 +102,9 @@ HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9A-Fa-f]{6}$")]
 class AtomInk(Spec):
     atom: int = Field(ge=0, le=239)
     color: HexColor
+    hydrogen_side: Literal["left", "right"] | None = Field(
+        None, description="ChemDraw text placement for neutral, terminal OH or SH only."
+    )
 
 
 class BondInk(Spec):
@@ -164,7 +171,15 @@ class Vector(Spec):
     start: Point
     end: Point
     kind: Literal[
-        "rule", "frame", "arc", "correlation", "curved_arrow", "forward", "equilibrium", "resonance"
+        "rule",
+        "frame",
+        "disc",
+        "arc",
+        "correlation",
+        "curved_arrow",
+        "forward",
+        "equilibrium",
+        "resonance",
     ] = "forward"
     sweep: float | None = Field(
         default=None,
@@ -189,11 +204,14 @@ class Vector(Spec):
         elif self.sweep is not None:
             raise ValueError("Only a curved annotation can have a sweep.")
         if bool(self.reactants) != bool(self.products) or (
-            self.kind in ("rule", "frame", "arc", "correlation", "curved_arrow") and self.reactants
+            self.kind in ("rule", "frame", "disc", "arc", "correlation", "curved_arrow")
+            and self.reactants
         ):
             raise ValueError("Specify both molecular sides of a reaction arrow, or neither")
         if self.kind == "frame" and any(a >= b for a, b in zip(self.start, self.end, strict=True)):
             raise ValueError("Supply the upper left and lower right corners of a frame")
+        if self.kind == "disc" and (self.end[0] <= self.start[0] or self.end[1] != self.start[1]):
+            raise ValueError("A highlight disc needs a centre and a point to its right.")
         if self.dashed and self.kind != "frame":
             raise ValueError("Only frames support dashed outlines")
         if self.kind != "frame" and self.corner_radius is not None:
@@ -216,6 +234,9 @@ class Canvas(Spec):
     spacing: float = Field(default=18, ge=5, le=36)
     margin: float = Field(default=0.087, ge=0.01, le=0.3)
     font_name: Literal["Arial", "Helvetica", "Times New Roman", "Calibri", "Verdana"] = "Arial"
+    ring_legend: OneLine | None = Field(
+        None, description="Exact positional benzyl group identified by the drawn ring legend"
+    )
     poses: list[Pose] = Field(min_length=1, max_length=48)
     captions: list[Caption] = Field(default_factory=list, max_length=200)
     lines: list[Vector] = Field(default_factory=list, max_length=320)

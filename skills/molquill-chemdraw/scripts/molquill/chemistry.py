@@ -3,7 +3,7 @@
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -11,7 +11,7 @@ from typing import Any
 from rdkit import Chem, rdBase
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
-from .abbreviations import Group, groups
+from .abbreviations import CHLOROBENZYL, Group, groups
 from .alkenes import check_directions, checked_smiles
 from .schema import Figure, Item
 
@@ -247,6 +247,7 @@ class Entry:
     marks: set[int] = field(default_factory=set)
     marked_bonds: set[int] = field(default_factory=set)
     atom_ink: dict[int, str] = field(default_factory=dict)
+    hydrogen_sides: dict[int, str] = field(default_factory=dict)
     bond_ink: dict = field(default_factory=dict)
     allene_dots: set[int] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
@@ -380,6 +381,23 @@ def prepare(spec: Figure) -> list[Entry]:
             raise ValueError(f"Item {n}: {exc}") from exc
         if total > MAX_TOTAL:
             raise ValueError(f"Split the sheet into at most {MAX_TOTAL} atoms per figure")
+    if spec.canvas and spec.canvas.ring_legend:
+        key = spec.canvas.ring_legend
+        texts = [c.text for c in spec.canvas.captions]
+        labels = {g.label for ent in entries for g in ent.groups if g.label in CHLOROBENZYL}
+        if (
+            key not in CHLOROBENZYL
+            or labels != {key}
+            or texts.count("Cl_{2}Bn") != 1
+            or texts.count("Cl") < 2
+            or sum(v.kind == "rule" for v in spec.canvas.lines) < 12
+            or sum(v.kind == "arc" for v in spec.canvas.lines) < 4
+        ):
+            raise ValueError(
+                "An abbreviated Cl2Bn group needs one matching ring legend and its attachment boundary."
+            )
+        for ent in entries:
+            ent.groups = [replace(g, ring_legend=True) if g.label == key else g for g in ent.groups]
     return entries
 
 

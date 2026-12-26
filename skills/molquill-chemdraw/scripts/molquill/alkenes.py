@@ -84,8 +84,12 @@ def checked_smiles(mol):
     specify the middle, *unknown* bond of a polyene. Check the original
     graph against the serialized molecule with the atom order restored.
     """
-    clean = Chem.RemoveHs(mol)
-    result = Chem.MolToSmiles(clean, canonical=True, isomericSmiles=True)
+    return serialize_checked(Chem.RemoveHs(mol), canonical=True)
+
+
+def serialize_checked(clean, *, canonical):
+    """Verify the exact serialization used, including explicit H and layout order."""
+    result = Chem.MolToSmiles(clean, canonical=canonical, isomericSmiles=True)
     if (
         "/" not in result
         and "\\" not in result

@@ -253,6 +253,15 @@ def large_rows(free, gray, factor, fs, dims, trace):
         if np.max(np.ptp(colors, axis=0)) <= 56:
             common = "#" + "".join(f"{round(a):02X}" for a in np.median(colors, axis=0))
             row = [replace(m, color=common) for m in row]
+        # A few tall parentheses can trigger a display-size proposal in a
+        # line of ordinary reaction conditions. Compare the median size of
+        # the detected letters. Do not enlarge an ordinary line or convert
+        # its capitals to x-height letters.
+        from .rastertext import _join
+
+        letters = [g for g in _join(row, gray, factor, fs) if g.char.isalpha() and g.score < 0.27]
+        if len(letters) >= 5 and np.median([g.size for g in letters]) < 1.085 * fs:
+            continue
         titles = read_raster_text(row, gray, factor, 1.236 * fs, dims)
         if sum(len(c.text) for c, _ in titles) < 0.76 * len(group):
             continue

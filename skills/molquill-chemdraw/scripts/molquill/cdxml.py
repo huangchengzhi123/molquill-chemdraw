@@ -174,7 +174,25 @@ def render(page: Page) -> bytes:
                 props.update(Radical="Doublet", NumHydrogens="1")
             if z != 6 or a.GetIsotope() or a.GetFormalCharge() or a.GetDegree() == 0:
                 props["NumHydrogens"] = str(a.GetTotalNumHs())
-            ET.SubElement(f, "n", **props)
+            node = ET.SubElement(f, "n", **props)
+            if i in entry.hydrogen_sides:
+                # Use the printed order and anchor the element, not the H.
+                # ChemDraw can reset an unanchored label while opening CDXML.
+                left = entry.hydrogen_sides[i] == "left"
+                align = "Right" if left else "Left"
+                node.set("LabelDisplay", align)
+                dx = theme.font * (0.389 if z == 8 else 0.334)
+                tag = ET.SubElement(
+                    node,
+                    "t",
+                    LabelJustification=align,
+                    LabelAlignment=align,
+                    Justification=align,
+                    p=_p(x + dx if left else x - dx, y + 0.389 * theme.font),
+                )
+                ET.SubElement(
+                    tag, "s", font="3", size=f"{theme.font:.2f}", color=props["color"], face="96"
+                ).text = "H" + a.GetSymbol() if left else a.GetSymbol() + "H"
         for bond in m.GetBonds():
             i, j = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
             props = {"id": uid(), "B": indices[i], "E": indices[j]}
@@ -217,25 +235,28 @@ def render(page: Page) -> bytes:
                     props["DoublePosition"] = side.capitalize()
             ET.SubElement(f, "b", **props)
         collapse(f, entry.groups, uid, theme)
+
     # A bullet as an atom label is reinterpreted by some ChemDraw versions as
     # an unknown atom. Draw the disc and its clearance above the real C=C=C.
+    def filled_disc(x, y, radius, shade):
+        ET.SubElement(
+            body,
+            "graphic",
+            id=uid(),
+            GraphicType="Oval",
+            OvalType="Circle Filled",
+            FillType="Solid",
+            color=col(shade),
+            LineWidth="0.05",
+            BoundingBox=_p(x + radius, y, x, y),
+            Center3D=_p(x, y, 0),
+            MajorAxisEnd3D=_p(x + radius, y, 0),
+            MinorAxisEnd3D=_p(x, y + radius, 0),
+        )
+
     for x, y, color in dots:
         for scale, shade in ((0.185, "#FFFFFF"), (0.059, color)):
-            radius = theme.bond * scale
-            ET.SubElement(
-                body,
-                "graphic",
-                id=uid(),
-                GraphicType="Oval",
-                OvalType="Circle Filled",
-                FillType="Solid",
-                color=col(shade),
-                LineWidth="0.05",
-                BoundingBox=_p(x + radius, y, x, y),
-                Center3D=_p(x, y, 0),
-                MajorAxisEnd3D=_p(x + radius, y, 0),
-                MinorAxisEnd3D=_p(x, y + radius, 0),
-            )
+            filled_disc(x, y, theme.bond * scale, shade)
     for text in page.labels:
         align = "Left" if text.left else "Center"
         node = ET.SubElement(
@@ -259,6 +280,9 @@ def render(page: Page) -> bytes:
     for s in page.shapes:
         x0, x1, y = s.start, s.end, s.y
         y1 = y if s.end_y is None else s.end_y
+        if s.kind == "disc":
+            filled_disc(x0, y, x1 - x0, s.color)
+            continue
         if s.kind == "frame":
             ET.SubElement(
                 body,
@@ -278,12 +302,18 @@ def render(page: Page) -> bytes:
         if s.kind == "rule":
             ET.SubElement(
                 body,
-                "graphic",
-                id=uid(),
-                GraphicType="Line",
+                # A legacy GraphicType=Line silently reverts to the document
+                # width on CDX save. Native headless arrows retain tapers.
+                "arrow",
+                id=uid(s.tag),
+                ArrowheadHead="None",
+                ArrowheadTail="None",
+                Head3D=_p(x1, y1, 0),
+                Tail3D=_p(x0, y, 0),
+                Center3D=_p((x0 + x1) / 2, (y + y1) / 2, 0),
                 color=col(s.color),
                 LineWidth=f"{s.line_width or theme.width * 0.68:.3f}",
-                BoundingBox=_p(x1, y1, x0, y),
+                BoundingBox=_p(min(x0, x1), min(y, y1), max(x0, x1), max(y, y1)),
             )
             continue
         props = {

@@ -104,6 +104,80 @@ def scales(parts, *, font=None):
     return fs, bond
 
 
+def skeletal_scale(parts):
+    """Estimate a bond length only from repeated turns in sparse two-dimensional ink.
+
+    A crop of a hydrocarbon may lack *any* type. A long horizontal line or a
+    page of isolated characters is not a scale. The second check below requires
+    an explanation for the rest of the ink before allowing such a draft.
+    """
+    candidates = []
+    for p in sorted(parts, key=lambda r: -r.area)[:40]:
+        if max(p.ext) < 41 or min(p.ext) < 11 or p.density > 0.21:
+            continue
+        probe = float(np.clip(max(p.ext) / 3, 22, 210))
+        edges = list(segments(p.mask, p.lo, probe))
+        if not 3 <= len(edges) <= 700:
+            continue
+        # Each smooth corner of a skeletal zigzag typically turns by 60
+        # degrees. Require a pair of adjacent, similarly long strokes.
+        starts = {}
+        for a, b in edges:
+            size = norm(b - a)
+            if 19.5 <= size <= 405:
+                for u, v in [(a, b), (b, a)]:
+                    starts.setdefault(tuple(u), []).append((size, (v - u) / size))
+        for arms in starts.values():
+            for i, (la, ua) in enumerate(arms):
+                for lb, ub in arms[i + 1 :]:
+                    if 0.80 <= la / lb <= 1.25 and -0.79 < ua @ ub < -0.20:
+                        candidates.append((la + lb) / 2)
+    if len(candidates) < 3:
+        return None
+    lengths = np.array(candidates)
+    median = np.median(lengths)
+    cluster = lengths[abs(lengths - median) < 0.12 * median]
+    if len(cluster) < max(3, 0.78 * len(lengths)):
+        return None
+    size = float(np.median(cluster))
+    return size if 22 <= size <= 390 else None
+
+
+def check_skeletal_ink(gray, sketches, bond):
+    """Do not turn a stray label or a lost wedge into implicit carbon or hydrogen."""
+    import cv2
+
+    # Thinning shortens a flat end. Allow a small extension only
+    # along the final bond, never sideways toward another branch.
+    def endpoint(sk, a, b):
+        v = sk.nodes[a]
+        extension = 0.06 * unit(v.xy - sk.nodes[b].xy) if len(v.edges) == 1 else 0
+        return tuple(np.rint((v.xy + extension) * bond - 0.5).astype(int))
+
+    mask = np.zeros_like(gray)
+    for sk in sketches:
+        if sk.labels:
+            raise ValueError("Unconfirmed raster label scale. Check the letter at the bond end.")
+        for i, j, e in sk.links:
+            if not 0.74 <= e.length <= 1.26 or e.kind not in {"plain", "wedge", "hash", "bars"}:
+                raise ValueError(
+                    "Irregular unlabelled skeleton. Check bond lengths and projections."
+                )
+            # Only give a wide envelope to an actually recognized double
+            # bond or taper. A plain line cannot explain a missing hatch.
+            radius = 0.245 if e.double else 0.155 if e.kind != "plain" else 0.078
+
+            start, end = endpoint(sk, i, j), endpoint(sk, j, i)
+            cv2.line(mask, start, end, 255, max(2, round(2 * radius * bond)))
+    missed = (gray > 126) & (mask == 0)
+    if np.count_nonzero(missed) > max(9, round(0.007 * bond**2)) or any(
+        p.area > max(3, round(0.0018 * bond**2)) for p in components(missed.astype("uint8") * 255)
+    ):
+        raise ValueError(
+            "Unexplained ink on a skeleton without clear lettering. Review labels, short branches and hatches."
+        )
+
+
 def _linear(p, bond, dims, factor):
     """Return an arrow only with evidence of a head. Unheaded rules stay rules."""
     if max(p.ext) < 1.85 * bond or p.area > bond**2 * 4:

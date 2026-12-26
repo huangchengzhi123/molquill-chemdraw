@@ -35,6 +35,7 @@ class PathMark:
     width: float
     bow: float = 0.0
     dashed: bool = False
+    spline: np.ndarray | None = None
 
     def __post_init__(self):
         self.lo = self.xy.min(0)
@@ -43,7 +44,13 @@ class PathMark:
         self.mid = (self.hi + self.lo) / 2
 
     def scaled(self, bond):
-        return replace(self, xy=self.xy / bond, width=self.width / bond, bow=self.bow / bond)
+        return replace(
+            self,
+            xy=self.xy / bond,
+            width=self.width / bond,
+            bow=self.bow / bond,
+            spline=None if self.spline is None else self.spline / bond,
+        )
 
 
 @dataclass
@@ -60,6 +67,8 @@ class Stroke:
     pitch: float | None = None
     obscured_by: int | None = None
     rear: bool = False
+    overpass: bool = False
+    split_outline: int | None = None
 
     def __post_init__(self):
         self.u = unit(self.b - self.a)
@@ -78,6 +87,27 @@ def _rgb(x):
     if len(x) != 3 or not all(isinstance(v, (int, float)) for v in x):
         return "#000000"
     return "#" + "".join(f"{round(255 * max(0, min(1, v))):02X}" for v in x)
+
+
+def _short_curve(commands, origin, colour):
+    """Sample three contiguous PDF cubics only for coloured annotation shafts."""
+    if (
+        colour in ("#000000", "#FFFFFF")
+        or len(commands) != 4
+        or commands[0][0] != "m"
+        or not all(len(c) == 4 and c[0] == "c" for c in commands[1:])
+    ):
+        return None
+    p = np.asarray(commands[0][1], float) - origin
+    points = [p]
+    for _, a, b, c in commands[1:]:
+        q, r, s = np.asarray([a, b, c], float) - origin
+        for t in (0.2, 0.4, 0.6, 0.8, 1.0):
+            w = 1 - t
+            points.append(w**3 * p + 3 * w * w * t * q + 3 * w * t * t * r + t**3 * s)
+        p = s
+    xy = np.asarray(points)
+    return xy if np.isfinite(xy).all() else None
 
 
 def read_paths(data, page, box, size, *, insets=None):
@@ -165,6 +195,9 @@ def read_paths(data, page, box, size, *, insets=None):
                     float(v["linewidth"] or 0) if v["stroke"] else 0.0,
                     bow,
                     bool(v.get("dash") and v["dash"][0]),
+                    _short_curve(cmds, start, col)
+                    if len(xy) == 4 and curved and v["stroke"]
+                    else None,
                 )
             )
     return out
@@ -277,7 +310,7 @@ def hatch(marks):
             v = perp(u)
             dxy = centers - p.mid
             t = dxy @ u
-            ids = np.where((abs(dxy @ v) < 0.037) & (t >= -0.025) & (t < 1.25))[0]
+            ids = np.where((abs(dxy @ v) < 0.037) & (t >= -0.025) & (t < 2.04))[0]
             ids = ids[np.argsort(t[ids])]
             group = []
             for z in ids:
@@ -292,6 +325,22 @@ def hatch(marks):
             pts = [small[z] for z in group]
             widths = np.array([np.ptp(z.xy @ v) for z in pts])
             heights = [max(np.ptp(z.xy @ u), z.width) for z in pts]
+            if t[group[-1]] >= 1.25:
+                # A long stereobond can go well beyond a median ring edge.
+                # Keep its distal dashes only for one continuous linear ramp.
+                # A second ramp, a flat run or a stray glyph cannot extend it.
+                rise = widths[-1] - widths[0]
+                if (
+                    len(group) < 6
+                    or rise < 0.062
+                    or min(np.diff(widths)) < -0.006
+                    or np.ptp(heights) > 0.018
+                    or max(abs(widths - np.linspace(widths[0], widths[-1], len(group)))) > 0.016
+                    or max(abs(np.diff(t[group]) - dist[j])) > 0.018
+                ):
+                    size = sum(t[z] < 1.25 for z in group)
+                    group, pts = group[:size], pts[:size]
+                    widths, heights = widths[:size], heights[:size]
             if min(widths) < 0.015 or max(heights) > 0.125 or max(widths) < 0.063:
                 continue
             if len(group) == 2 and not (
@@ -329,17 +378,20 @@ def hatch(marks):
     return result, used
 
 
-def join_gaps(lines, notes):
+def join_gaps(lines, notes, *, discovery=False):
     """Bridge a white gap only when a third, continuous stroke actually crosses it."""
-    if len(lines) > 500:
+    if len(lines) > (900 if discovery else 500):
         raise ValueError("Too many stroke candidates")
     taken = set()
     result = []
     small = [e for e in lines if e.kind == "plain" and 0.105 < e.length < 0.96]
+    centers = np.array([p.mid for p in small])
     for j, p in enumerate(small):
         if p.ids in taken:
             continue
-        for q in small[j + 1 :]:
+        near = np.flatnonzero((np.abs(centers[j + 1 :] - p.mid) < 1.32).all(1))
+        for index in near:
+            q = small[j + 1 + index]
             if q.ids in taken or p.color != q.color or abs(p.u @ q.u) < 0.999:
                 continue
             u = unit(q.mid - p.mid)
@@ -437,10 +489,13 @@ def cumulenes(lines, marks, notes):
 def merge_orders(lines):
     """Merge only corroborating parallel strokes. Keep ring placement information."""
     pairs = []
+    centers = np.array([p.mid for p in lines])
     for i, r in enumerate(lines):
         if r.kind not in ("plain", "bold"):
             continue
-        for j in range(i + 1, len(lines)):
+        near = np.flatnonzero((np.abs(centers[i + 1 :] - r.mid) < 0.39).all(1))
+        for index in near:
+            j = i + 1 + int(index)
             s = lines[j]
             if s.kind not in ("plain", "bold") or abs(r.u @ s.u) < 0.995 or s.color != r.color:
                 continue
@@ -461,12 +516,26 @@ def merge_orders(lines):
             # of a double bond visible (especially P=O). Insist on a
             # coextensive pair of plain strokes with normal spacing.
             short_centered = (
-                min(r.length, s.length) >= 0.20 and max(r.length, s.length) < 0.33
-                and r.kind == s.kind == 'plain' and abs(r.u @ s.u) > 0.999
-                and 0.13 < delta < 0.225 and offset < 0.032
+                min(r.length, s.length) >= 0.20
+                and max(r.length, s.length) < 0.33
+                and r.kind == s.kind == "plain"
+                and abs(r.u @ s.u) > 0.999
+                and 0.13 < delta < 0.225
+                and offset < 0.032
                 and abs(r.length - s.length) < 0.04
             )
-            if (min(r.length, s.length) < 0.295 and not short_centered) or abs(r.length - s.length) > 0.45:
+            short_centered = short_centered or (
+                min(r.length, s.length) >= 0.26
+                and max(r.length, s.length) < 0.40
+                and abs(r.length - s.length) < 0.09
+                and r.kind == s.kind == "plain"
+                and abs(r.u @ s.u) > 0.999
+                and 0.11 < delta < 0.19
+                and offset < 0.056
+            )
+            if (min(r.length, s.length) < 0.295 and not short_centered) or abs(
+                r.length - s.length
+            ) > 0.45:
                 continue
             pairs.append((abs(delta - 0.18) + abs(dx @ r.u) * 0.3, i, j))
     out = []

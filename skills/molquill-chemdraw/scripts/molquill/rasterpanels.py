@@ -257,10 +257,23 @@ def separate(parts, chars, tokens, rgb, fs, bond, factor, vectors, omit, trace):
         )
     for lo, hi, reason in panels:
         consumed = letters | omit
+        # Descending panels can include the dot of an i/j in the line
+        # immediately below. Keep it with the stem in ordinary text.
+        stems = [p for p in parts if 0.36 * fs < p.ext[1] < 0.68 * fs and p.ext[0] < 0.235 * fs]
+
+        def dot(p, stems=stems, hi=hi):
+            return max(p.ext) < 0.19 * fs and any(
+                abs(q.mid[0] - p.mid[0]) < 0.075 * fs
+                and 0 <= q.lo[1] - p.hi[1] < 0.21 * fs
+                and q.mid[1] > hi[1]
+                for q in stems
+            )
+
         selected = [
             p
             for p in parts
             if p.idx not in consumed
+            and not dot(p)
             and np.all(p.mid > lo)
             and np.all(p.mid < hi)
             and max(p.ext) < max(hi - lo) + 0.1 * bond

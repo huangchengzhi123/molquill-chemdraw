@@ -188,3 +188,45 @@ def test_native_canvas(tmp_path, job):
     result = draw(spec, tmp_path / job, "native", 1150)
     assert result["checks"]["native"]["isomeric_smiles_match"]
     assert check_folder(tmp_path / job)["ok"]
+
+
+@pytest.mark.parametrize("side,element", [("left", "O"), ("right", "O"), ("left", "S")])
+def test_terminal_h_display_does_not_move_the_chemical_anchor(tmp_path, side, element):
+    ink = {"atom": 1, "color": "#000000", "hydrogen_side": side}
+    pose = Pose(points=[[103.0, 65.0], [118.0, 65.0]], atom_ink=[ink])
+    spec = Figure(
+        molecules=[Item(smiles="C" + element)],
+        canvas=Canvas(width=240, height=140, bond=15, poses=[pose]),
+    )
+    _, _, data, _ = plan(spec)
+    node = ET.fromstring(data).find(".//n[@LabelDisplay]")
+    assert node is not None and node.get("LabelDisplay") == ("Right" if side == "left" else "Left")
+    assert node.find("t/s").text == ("H" + element if side == "left" else element + "H")
+    assert canonical(decode(data)[0]) == canonical(Chem.MolFromSmiles("C" + element))
+    pose.atom_ink[0].atom = 0
+    with pytest.raises(ValueError, match="neutral OH or SH"):
+        plan(spec)
+
+
+def test_site_disc_is_editable_and_distinct_from_a_chemical_label():
+    art = Vector(kind="disc", start=[40.0, 46.5], end=[44.0, 46.5], color="#147ECE")
+    spec = Figure(
+        molecules=[Item(smiles="CCC")],
+        canvas=Canvas(
+            width=90,
+            height=90,
+            bond=16.0,
+            poses=[Pose(points=[[25.0, 55.0], [40.0, 46.5], [55.0, 55.0]])],
+            lines=[art],
+        ),
+    )
+    entries, page, data, _ = plan(spec)
+    assert inspect_xml(data, entries, page)["display_marks"]["site_highlights"] == 1
+    doc = ET.fromstring(data)
+    oval = doc.find("./page/graphic")
+    assert oval.get("GraphicType") == "Oval"
+    oval.set("color", "0")
+    with pytest.raises(Mismatch, match="atom highlight"):
+        inspect_xml(ET.tostring(doc), entries, page)
+    with pytest.raises(ValueError, match="reaction arrow"):
+        Vector(kind="disc", start=[1.0, 1.0], end=[2.0, 1.0], reactants=[0], products=[1])

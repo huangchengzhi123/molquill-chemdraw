@@ -66,7 +66,7 @@ def _sketch(nodes, indices, edges, details, by_id):
 def _text(parts, gray, used, accepted, bond, fs, factor, rgb, trace):
     import cv2
 
-    from .rasterink import colour_mark
+    from .rasterink import background_spill, caption_palette, colour_mark
 
     # Unconnected bars and double-bond insets must never be read as text.
     bonds = np.zeros_like(gray)
@@ -89,6 +89,11 @@ def _text(parts, gray, used, accepted, bond, fs, factor, rgb, trace):
             0.41 * fs < h < 0.84 * fs and 0.175 * fs < w < 0.78 * fs and p.density > 0.19
         ):
             continue
+        # Keep all original pixels for bonds and stereochemistry. Only free
+        # text is vulnerable to threshold islands around a colour gradient.
+        if background_spill(rgb, p, fs):
+            trace.setdefault("caption_background_components", []).append(p.idx)
+            continue
         if max(w, h) > 1.42 * fs:
             dropped.append(p.idx)
             continue
@@ -96,6 +101,7 @@ def _text(parts, gray, used, accepted, bond, fs, factor, rgb, trace):
         free.append(mark.scaled(factor))
     from .mixedtype import large_rows
 
+    free = caption_palette(rgb, free, factor)
     titles = large_rows(free, gray, factor, fs / factor, np.array(gray.shape[::-1]) / factor, trace)
     return titles + read_raster_text(
         free, gray, factor, fs / factor, np.array(gray.shape[::-1]) / factor
@@ -109,17 +115,40 @@ def bitmap_trace(c, recipe, *, choice=0):
 
     parts = components(gray)
     partmap = {p.idx: p for p in parts}
-    fs, bond = scales(parts)
+    unlabelled = False
+    try:
+        fs, bond = scales(parts)
+    except ValueError:
+        from .pixels import skeletal_scale
+
+        bond = skeletal_scale(parts)
+        if bond is None:
+            raise
+        fs = bond / 1.6
+        unlabelled = True
+    else:
+        # Short rows of angled hatches can mimic small letters. Only test a
+        # larger scale for very sparse drawings dominated by long strokes.
+        if len(parts) <= 256 and sum(
+            p.area for p in parts if max(p.ext) > 6 * bond and p.density < 0.16
+        ) > 0.74 * sum(p.area for p in parts):
+            from .pixels import skeletal_scale
+
+            other = skeletal_scale(parts)
+            if other and other > 1.8 * bond:
+                fs, bond = other / 1.6, other
+                unlabelled = True
     factor = c.image.width / c.width_pt if c.width_pt else bond / (recipe.bond or 14.4)
     from .scanmarks import cap_scale, separating_arrows
-    corrected=cap_scale(parts,gray,fs,bond)
-    overlap_arrows=[]
+
+    corrected = None if unlabelled else cap_scale(parts, gray, fs, bond)
+    overlap_arrows = []
     if corrected:
-        fs,bond=scales(parts,font=corrected)
-        gray,overlap_arrows=separating_arrows(rgb,gray,bond,factor)
+        fs, bond = scales(parts, font=corrected)
+        gray, overlap_arrows = separating_arrows(rgb, gray, bond, factor)
         if overlap_arrows:
-            parts=components(gray)
-            partmap={p.idx:p for p in parts}
+            parts = components(gray)
+            partmap = {p.idx: p for p in parts}
     dims = np.array(gray.shape[::-1]) / factor
     trace = {
         "method": "raster-strokes",
@@ -134,20 +163,24 @@ def bitmap_trace(c, recipe, *, choice=0):
         raise ValueError("Raster bond length outside the supported physical range.")
     lines, small, chars, vectors, decoration, _, bad = extract_parts(parts, gray, bond, fs, factor)
     if corrected:
-        trace["label_scale_source"]="Recurring methyl labels"
+        trace["label_scale_source"] = "Recurring methyl labels"
         if overlap_arrows:
             vectors.extend(overlap_arrows)
-            trace["warnings"].append("Separated overlapping coloured annotations. Check the direction of each curved arrow.")
+            trace["warnings"].append(
+                "Separated overlapping coloured annotations. Check the direction of each curved arrow."
+            )
     from .mixedtype import mixed_type
 
     mixed_type(parts, gray, fs, bond, lines, small, chars, trace)
     from .insets import extra_rules, insets, numbered_labels
 
-    omit, annotations = insets(c.image, parts, lines, chars, fs, bond, factor, trace)
+    omit, annotations = insets(
+        c.image, parts, lines, chars, fs, bond, factor, trace, vectors=vectors, small=small
+    )
+    from .equipment import apparatus
     from .mixedtype import headers
 
-    from .equipment import apparatus
-    annotations.extend(apparatus(parts,chars,rgb,bond,fs,factor,omit,vectors,trace))
+    annotations.extend(apparatus(parts, chars, rgb, bond, fs, factor, omit, vectors, trace))
     captions, boxes = headers(parts, gray, fs, bond, factor, trace, omit)
     annotations.extend(captions)
     vectors.extend(boxes)
@@ -167,8 +200,12 @@ def bitmap_trace(c, recipe, *, choice=0):
     ]
     vectors.extend(v for i, v in extras)
     omit.update(i for i, v in extras)
+    from .insets import diagram_marks, paired_punctuation
+
+    diagram_marks(parts, gray, fs, bond, factor, trace, omit, vectors)
+    punctuation = set(paired_punctuation(parts, gray, fs))
     bad = [i for i in bad if i not in omit]
-    lines = [e for e in lines if not omit.intersection(e.ids)]
+    lines = [e for e in lines if (omit | punctuation).isdisjoint(e.ids)]
     chars = [g for g in chars if g.mark.idx not in omit]
     small = [p for p in small if p.idx not in omit]
     tokens = labels(chars, fs, bond)
@@ -184,7 +221,7 @@ def bitmap_trace(c, recipe, *, choice=0):
         bad = [i for i in bad if i not in omit]
     from .rasterterms import condensed_terms
 
-    condensed_terms(parts, chars, tokens, fs, bond)
+    condensed_terms(parts, chars, tokens, fs, bond, gray)
     aliases = numbered_labels(parts, chars, gray, fs, bond, tokens, trace)
     from .variants import highlight, register, verify_pair
 
@@ -223,9 +260,20 @@ def bitmap_trace(c, recipe, *, choice=0):
 
     recover_folds(nodes, links, details, tokens, parts, mask, bond, rgb, trace)
     from .borate import borates
-    borates(nodes,links,details,tokens,parts,mask,bond,rgb,factor,omit,vectors,trace)
+
+    borates(nodes, links, details, tokens, parts, mask, bond, rgb, factor, omit, vectors, trace)
     from .overlap import recover_overpasses
-    recover_overpasses(nodes,links,details,tokens,parts,mask,bond,trace)
+
+    recover_overpasses(nodes, links, details, tokens, parts, mask, bond, trace)
+    from .interrupted import recover
+
+    recover(nodes, links, details, tokens, parts, mask, bond, trace)
+    from .azachair import recover as aza_chairs
+    from .chairs import aromatic_flares
+
+    aza_chairs(nodes, links, details, tokens, parts, mask, bond, lines, rgb, trace)
+    aromatic_flares(nodes, links, details, trace)
+    omit.update(hit["mark"] for hit in trace.get("printed_charges", []))
     orphans = {}
     joined = set()
     attached = {n.glyph for n in nodes if n.glyph is not None and n.edges}
@@ -337,7 +385,7 @@ def bitmap_trace(c, recipe, *, choice=0):
             )
             if missing:
                 issues.append("Unattached label next to possible bond: " + ", ".join(missing))
-        framed = any(n.perspective for n in sk.nodes) or any(e.rear for a,b,e in sk.links)
+        framed = any(n.perspective for n in sk.nodes) or any(e.rear for a, b, e in sk.links)
         if not framed:
             fit(sk, mask, bond)
         tint(sk, rgb, partmap, bond)
@@ -345,6 +393,10 @@ def bitmap_trace(c, recipe, *, choice=0):
 
         if not framed:
             skewed_doubles(sk, observations, mask, bond)
+            if unlabelled:
+                from .refine import detached_doubles
+
+                detached_doubles(sk, observations, parts, mask, bond)
         used.update(i for a in sk.labels for i in a["components"])
         used.update(i for m in observations for i in m["components"])
         pts = np.array([n.xy for n in sk.nodes])
@@ -394,6 +446,14 @@ def bitmap_trace(c, recipe, *, choice=0):
             "No connected raster molecule was found. Use a clearer crop or reviewed landmarks."
         )
     drafts.sort(key=lambda t: (t[0]["box"][1], t[0]["box"][0]))
+    if unlabelled:
+        from .pixels import check_skeletal_ink
+
+        check_skeletal_ink(gray, [sk for _, sk, _ in drafts], bond)
+        trace["bond_scale_source"] = "Repeated skeletal turns without a confirmed letter scale"
+        trace["warnings"].append(
+            "Estimated scale from the carbon skeleton alone. Confirm that no atom labels or stereobonds are missing."
+        )
     records = [r for r, _, _ in drafts]
     trace["automatic_regions"] = len(drafts)
     read, remainder = _text(
