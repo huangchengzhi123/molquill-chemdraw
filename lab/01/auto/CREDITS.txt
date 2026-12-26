@@ -1,0 +1,41 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  01
+Thujopsene 的形式全合成  ·  Formal total synthesis of thujopsene
+
+Source  /  文献与图源
+Formal total syntheses of classic natural product target molecules via palladium-catalyzed enantioselective alkylation
+Yiyang Liu, Marc Liniger, Ryan M. McFadden, Jenny L. Roizen, Jacquie Malette, Corey M. Reeves, Douglas C. Behenna, Masaki Seto, Jimin Kim, Justin T. Mohr, Scott C. Virgil, Brian M. Stoltz
+Beilstein J. Org. Chem. (2014) · Scheme 3 · PDF p. 3
+https://doi.org/10.3762/bjoc.10.261
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-10-261.pdf#page=3
+© 2014 Y. Liu et al.
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 7/7，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+7/7 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+顺着 16 看至 10。保留 19A、19B 共用的结构，末端两支箭头表达同一段文献转化。10 与 PubChem CID 442402 的完整 InChIKey 相同。
+Follow 16 through to 10. The drawing for 19A/B is shared. The final arrows describe the same reported transformation. The InChIKey for 10 matches PubChem CID 442402.
+羧酸 12 的图含两个氧。SI 第 S8 页的分子式只写一个氧，但列出的质量 210.1620 与两个氧相符。
+The drawing of acid 12 contains two oxygens. The SI formula on p. S8 lists one, although the reported mass of 210.1620 is consistent with two.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=01#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

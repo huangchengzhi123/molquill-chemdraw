@@ -1,0 +1,6 @@
+e17f7686690f2f2abb7c475b389ea6cf7640e78c8d2e595238b5e735acb86c5d  molquill-chemdraw-0.4.0-source.zip
+74ec712c931d641c9b5b41db36f84492559edb2188a408ac5fe91af18f023ce9  molquill-chemdraw-0.4.0.zip
+4e46a5523d07288d52ebc4381e6f2a91f4478e658f2088fafd2f4e62417c33b6  molquill_chemdraw-0.4.0-py3-none-any.whl
+229ae231f6471e04faed58df72513921dacaa02fcbdec979c2c44ba9d3167059  MolQuill-0.4.0-examples.zip
+f1eca0cd2eb618106938962543a00f04b86b566e594fc28031a97b08937407ba  MolQuill-0.4.0-offline.html
+b1fe148951cc1ec620cf21c862593f81eed42ae7d064dd38905c9a036f0c9e9e  MolQuill-0.4.0-atlas.zip

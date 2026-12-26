@@ -1,0 +1,41 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  06
+从山柰酚到淫羊藿素  ·  From kaempferol to icaritin
+
+Source  /  文献与图源
+Synthesis of icariin from kaempferol through regioselective methylation and para-Claisen–Cope rearrangement
+Qinggang Mei, Chun Wang, Zhigang Zhao, Weicheng Yuan, Guolin Zhang
+Beilstein J. Org. Chem. (2015) · Scheme 1 · PDF p. 2
+https://doi.org/10.3762/bjoc.11.135
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-11-135.pdf#page=2
+© 2015 Q. Mei et al.
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 9/9，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+9/9 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+第 2 行的 8 和第 3 行的 9 都是 C30H30O7。看异戊烯基是连在氧上还是连在芳环碳上。
+Both 8 in row two and 9 in row three have formula C30H30O7. Compare O-prenylation with C-prenylation.
+末端 3 在下一图再次出现，两图按各自出现位置计数。
+Terminal structure 3 appears again in the next drawing. Each occurrence counts in its own scheme.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=06#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

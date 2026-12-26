@@ -1,0 +1,52 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  45
+Clovane 型萜类的统一合成  ·  A unified route to clovane terpenoids
+
+Source  /  文献与图源
+A unified approach to highly functionalized clovane-type terpenoids: enantiocontrolled total synthesis of rumphellclovane E and sarinfacetamides A and B
+Daigo Ninomiya, Shota Nagasawa, Yoshiharu Iwabuchi
+Chem. Sci. (2025) · Scheme 2 · PDF p. 5
+https://doi.org/10.1039/D5SC04197J
+https://pmc-oa-opendata.s3.amazonaws.com/PMC12323868.1/PMC12323868.1.pdf#page=5
+© 2025 The Author(s). Published by the Royal Society of Chemistry.
+CC BY-NC 3.0   https://creativecommons.org/licenses/by-nc/3.0/
+仅限非商业使用。 / Noncommercial use only.
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 3/20，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+3/20 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+17 个位置在同类桥头碳上出现分歧。先放大 4 的桥头，沿三个方向追踪相连的环。
+A shared bridgehead accounts for 17 disputed positions. Start with 4 and trace each of the three paths through the cage.
+4 的晶体投影支持图中的相对构型，单凭这张投影无法判定绝对构型。
+The crystal projection for 4 supports the relative arrangement. The projection alone cannot establish absolute hand.
+优先核查  /  Inspect first    28, 27, 23, ent-12, 12, 30, 29, 26a, 34, 32, 4, 26b, 5, 6, 34 repeat, 31, 33
+
+Further checks  /  交叉复核
+晶体结构图 S50 / Crystal plot S50    https://ndownloader.figshare.com/files/25891252#page=50
+命名与构型 / Reported name    https://pmc-oa-opendata.s3.amazonaws.com/PMC12323868.1/SC-OLF-D5SC04197J-s001.pdf#page=26
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+同一图位的两种选择分两份图稿。共用结构只计一次。
+Shared positions count once across the two alternatives.
+Main folder    30 (R=H) · 32 (R=H)
+variant-2/    31 (R=Ac) · 33 (R=CS2Me)
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=45#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

@@ -1,0 +1,44 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  61
+Aspergilalkaloid A 的拟议结构  ·  Proposed structure of aspergilalkaloid A
+
+Source  /  文献与图源
+Total synthesis of the proposed structure of aspergilalkaloid A
+Dániel Remecz, Patrik Pollák, Gyula Simig, Balázs Volk, Mátyás Milen
+Beilstein J. Org. Chem. (2026) · Scheme 3 · PDF p. 3
+https://doi.org/10.3762/bjoc.22.138
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-22-138.pdf#page=3
+© 2026 Remecz et al.; licensee Beilstein-Institut
+CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 5/5，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+5/5 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+请先看 12 和 13 的侧链，逐个数出从环到末端羟基的碳原子。
+Count the carbons between the ring and the terminal hydroxyl in 12 and 13.
+图示与名称对侧链长度的描述有出入。当前核对以图面为准，鉴定请查补充材料。
+The drawings and names differ on chain length. The score follows the drawings. Consult the supporting data for identity.
+
+Further checks  /  交叉复核
+补充材料 / Supporting information    https://www.beilstein-journals.org/bjoc/content/supplementary/1860-5397-22-138-S1.pdf#page=8
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=61#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

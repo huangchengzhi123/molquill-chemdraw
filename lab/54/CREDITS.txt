@@ -1,0 +1,45 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  54
+连续流合成 Debromoflustramine B  ·  Flow synthesis of debromoflustramine B
+
+Source  /  文献与图源
+Four-step continuous-flow total synthesis of (−)-debromoflustramine B using a chiral heterogeneous Pd NP catalyst
+Junwen Wang, Feng Liang, Zhen Dong, Junrong Huang, Yuxiang Zhu, Hengzhi You, Fen-Er Chen
+Chem. Sci. (2024) · Fig. 4 · PDF p. 4
+https://doi.org/10.1039/D4SC03471F
+https://pmc-oa-opendata.s3.amazonaws.com/PMC11403949.2/PMC11403949.2.pdf#page=4
+© 2024 The Author(s). Published by the Royal Society of Chemistry.
+CC BY-NC 4.0   https://creativecommons.org/licenses/by-nc/4.0/
+仅限非商业使用。 / Noncommercial use only.
+The article PDF names CC BY-NC 4.0. Publisher metadata also names CC BY-NC 3.0. Both restrict use to noncommercial purposes. Check the version before further use.
+https://creativecommons.org/licenses/by-nc/3.0/
+PDF 与出版元数据标注的许可版本有差异，均带有非商业限制。
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 4/4，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+4/4 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+这张图把合成路线和连续流设备排在一起。切到差异视图可以看到未复刻的装置细节。
+This figure combines a synthesis and a flow setup. The difference view reveals omitted equipment details.
+只核对 4 个完整结构。装置、流路和操作条件需回看原文。
+Only four structures were scored. Consult the article for equipment, flow paths and conditions.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=54#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

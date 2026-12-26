@@ -1,0 +1,41 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  08
+炔丙醇 7 的立体选择性构建  ·  Stereoselective construction of alcohol 7
+
+Source  /  文献与图源
+A short stereoselective synthesis of (+)-(6R,2′S)-cryptocaryalactone via ring-closing metathesis
+Palakodety Radha Krishna, Krishnarao Lopinti, K L N Reddy
+Beilstein J. Org. Chem. (2009) · Scheme 1 · PDF p. 3
+https://doi.org/10.3762/bjoc.5.14
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-5-14.pdf#page=3
+© 2009 P. Radha Krishna et al.
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 5/5，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+5/5 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+从 11 的 OPMB 到 7 的 PMBO，两处文字方向相反。检查与连接键相邻的原子是否都是氧。
+Compare OPMB in 11 with PMBO in 7. Check the oxygen nearest the bond in each label.
+7 的构型按 3S、5R 复核。10 的缩醛中心未指定，请保留。
+Check 7 against 3S,5R. Keep the acetal centre in 10 unspecified.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=08#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

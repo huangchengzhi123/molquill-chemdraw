@@ -1,0 +1,41 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  04
+多组分组装与六环骨架构建  ·  Building a hexacyclic scaffold
+
+Source  /  文献与图源
+Parallel and four-step synthesis of natural-product-inspired scaffolds through modular assembly and divergent cyclization
+Hiroki Oguri, Haruki Mizoguchi, Hideaki Oikawa, Aki Ishiyama, Masato Iwatsuki, Kazuhiko Otoguro, Satoshi Ōmura
+Beilstein J. Org. Chem. (2012) · Scheme 2 · PDF p. 5
+https://doi.org/10.3762/bjoc.8.105
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-8-105.pdf#page=5
+© 2012 H. Oguri et al.
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 4/4，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+4/4 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+从蓝色 27 顺时针看到 30。检查 29 的彩色片段、红色重氮基和箭头上方的铑催化剂，再看 30 桥头处的楔键和显式氢。
+Read clockwise from blue 27. In 29, follow the coloured fragments and the red diazo group. Compare the bridgehead wedges and explicit hydrogen atoms of 30.
+Ns 按同文 Scheme 1 的邻硝基苯磺酰基处理。保留星号和等比例混合信息，不指定该位点的单一构型。本例缺少独立整分子参照。
+Ns follows Scheme 1 of the paper. The asterisk and 1:1 mixture are retained without assigning one configuration. No independent whole-molecule reference was available here.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=04#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

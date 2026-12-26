@@ -1,0 +1,44 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  66
+桥环萜类的 D 环收缩  ·  D-ring contraction in bridged terpenoids
+
+Source  /  文献与图源
+Ring contraction and ring expansion reactions in terpenoid biosynthesis and their application to total synthesis
+Nicolas Kratena, Nicolas Heinzig, Peter Gärtner
+Beilstein J. Org. Chem. (2026) · Scheme 55 · PDF p. 43
+https://doi.org/10.3762/bjoc.22.21
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-22-21.pdf#page=43
+© 2026 Kratena et al.; licensee Beilstein-Institut
+CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 6/6，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+6/6 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+观察蓝色标记间的红色环段如何在 281 → 283 时收缩。再看 280 顶部的环外双键。
+Follow the red ring segment between the blue markers from 281 to 283. Then inspect the exocyclic double bond at the top of 280.
+280 按综述重绘。原研究中 andrastin D 的双键在环内。分子式相同仍需区分键位。
+The redraw follows 280 in the review. The primary study draws andrastin D with an endocyclic alkene. Their formulas agree.
+
+Further checks  /  交叉复核
+原研究 Scheme 1 / Primary Scheme 1    https://escholarship.org/content/qt7ch3h9tr/qt7ch3h9tr.pdf#page=11
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=66#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

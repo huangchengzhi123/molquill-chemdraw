@@ -1,0 +1,42 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  40
+Hapalindole 类生物碱  ·  Hapalindole alkaloids
+
+Source  /  文献与图源
+Divergent enantioselective synthesis of hapalindole-type alkaloids using catalytic asymmetric hydrogenation of a ketone to construct the chiral core structure
+Yang Liu, Li-Jie Cheng, Hai-Tao Yue, Wen Che, Jian-Hua Xie, Qi-Lin Zhou
+Chem. Sci. (2016) · Scheme 5 · PDF p. 3
+https://doi.org/10.1039/C6SC00686H
+https://pmc-oa-opendata.s3.amazonaws.com/PMC6016446.1/PMC6016446.1.pdf#page=3
+© 2016 The Royal Society of Chemistry.
+CC BY-NC 3.0   https://creativecommons.org/licenses/by-nc/3.0/
+仅限非商业使用。 / Noncommercial use only.
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 9/9，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+9/9 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+从图中 2 开始。逐一对照 29 个已指定的四面体中心。
+Start with label 2. Check 29 assigned tetrahedral sites.
+另有 2 处构型未指定。请勿根据相邻中间体补写构型。
+The drawing leaves 2 sites open. Do not fill in stereo from a neighbouring intermediate.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=40#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

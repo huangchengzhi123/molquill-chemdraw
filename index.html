@@ -3,27 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f8f8f1">
+<meta name="theme-color" content="#f8f8f2">
 <meta name="referrer" content="no-referrer">
 <title>MolQuill · 从论文图式到可编辑的 ChemDraw 文件</title>
-<meta name="description" content="在浏览器逐笔对照 13 篇论文中的 15 组原图与 ChemDraw 复刻图，放大关键结构、查看差异、下载可编辑的 CDX。支持 Agent Skill、MCP 和命令行。">
+<meta name="description" content="在浏览器逐笔对照 67 篇论文中的 69 组原图与 ChemDraw 复刻图，放大关键结构、查看差异、下载可编辑的 CDX。支持 Agent Skill、MCP 和命令行。">
 <link rel="canonical" href="https://huangchengzhi123.github.io/molquill-chemdraw/">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MolQuill">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="MolQuill · 论文原图和 ChemDraw 复刻图，逐笔对照">
-<meta property="og:description" content="从六环骨架到环化过渡态。拖动、叠色、放大 15 组真实图式，带走可以继续修改的 CDX。">
+<meta property="og:description" content="把合成路线带回 ChemDraw。对照 69 组论文图式，逐个定位立体中心，下载可编辑的 CDX。">
 <meta property="og:url" content="https://huangchengzhi123.github.io/molquill-chemdraw/">
-<meta property="og:image" content="https://huangchengzhi123.github.io/molquill-chemdraw/preview-031.png">
+<meta property="og:image" content="https://huangchengzhi123.github.io/molquill-chemdraw/preview-040.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="MolQuill 文献原图与 ChemDraw 重绘交互对照，图源为 Oguri 等人的 Scheme 2 局部">
+<meta property="og:image:alt" content="MolQuill 文献原图与 ChemDraw 重绘交互对照，图源为 Kratena 等人的 Scheme 55 局部">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="assets/site.css"><link rel="stylesheet" href="assets/compact.css">
 <script defer src="assets/records.js"></script>
 <script defer src="assets/evidence.js"></script>
-<script defer src="assets/viewer.js"></script>
+<link rel="stylesheet" href="assets/folio.css">
+<script defer src="assets/atlas.js"></script>
+<script defer src="assets/viewer.js?v=040"></script>
 </head>
 <body id="top">
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
@@ -51,6 +53,7 @@
 <header class="wrap bar">
   <a class="word" href="#top"><img src="mark.svg" width="37" height="39" alt="">MolQuill</a>
   <nav aria-label="页面导航" data-label="Page navigation">
+    <a href="#field" data-en="Highlights">精选路线</a>
     <a href="#lab" data-en="Compare">文献对照</a>
     <a href="#gallery" data-en="Examples">示例图集</a>
     <a href="#start" data-en="Install">下载与安装</a>
@@ -63,30 +66,39 @@
 <main>
 <section class="wrap hero" aria-labelledby="hero-title">
   <div class="lead">
-    <a class="kicker edition" href="https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.3.1" target="_blank" rel="noopener noreferrer"><i></i>Agent Skill <b>v0.3.1</b><svg class="sm"><use href="#ext"/></svg></a>
-    <h1 id="hero-title"><span data-en="From paper">把论文里的结构式</span><br><span data-en="to">带回</span> <em>ChemDraw</em><span class="dot">.</span></h1>
-    <p data-en="Describe a molecule or start with a published scheme. MolQuill redraws it locally, leaving atoms, bonds, arrows and labels editable in ChemDraw.">用一句话画分子，或从论文 PDF 重绘整张合成路线。MolQuill 在本机完成绘图，你可以继续修改每个原子、化学键、箭头和标注。</p>
-    <div class="actions"><a class="button" href="#lab"><span data-en="Explore 15 schemes">对照 15 组图式</span><svg><use href="#down"/></svg></a>
+    <a class="kicker edition" href="https://github.com/huangchengzhi123/molquill-chemdraw/releases/tag/v0.4.0" target="_blank" rel="noopener noreferrer"><i></i>Agent Skill <b>v0.4.0</b><svg class="sm"><use href="#ext"/></svg></a>
+    <h1 id="hero-title"><span data-en="From paper">把论文里的合成路线</span><br><span data-en="to">带回</span> <em>ChemDraw</em><span class="dot">.</span></h1>
+    <p data-en="Give your AI a PDF and a scheme number. MolQuill redraws it locally, checks stereochemistry and returns editable atoms, bonds, arrows and labels.">给 AI 一篇论文和图号，自动重绘整条路线。逐个核对手性中心与双键，在 ChemDraw 里继续修改原子、化学键、箭头和文字。</p>
+    <div class="actions"><a class="button" href="#lab"><span data-en="Explore 69 schemes">对照 69 组图式</span><svg><use href="#down"/></svg></a>
       <a class="plain" href="#start"><span data-en="Get the Skill">获取 Skill</span><svg><use href="#arrow"/></svg></a></div>
   </div>
   <figure class="front">
+   <div class="paper-case">
     <div class="compare-label"><button data-intro="100" data-en="Paper">文献原图</button><button class="hint" data-intro="50" data-en="Drag to compare">拖动分界线</button><button data-intro="0" data-en="ChemDraw">ChemDraw 复刻</button></div>
     <div class="hero-canvas" id="heroCanvas">
-      <div class="cutout">
-        <img fetchpriority="high" src="lab/04/src.png" alt="Oguri 等人报道的六环骨架合成，局部 29 到 30" data-alt="Detail of the published hexacycle synthesis, 29 to 30, by Oguri and coauthors" width="2798" height="3076">
-        <img fetchpriority="high" src="lab/04/cdx.png" alt="重开 CDX 后导出的相同局部" data-alt="Same detail exported from a reopened CDX" width="2798" height="3076">
-      </div>
+      <div class="inkplate sourceink"><img fetchpriority="high" alt="Kratena 等人的环收缩图式，281 至 283" data-alt="Ring contraction from 281 to 283 by Kratena and coauthors" src="lab/66/src.webp"></div>
+      <div class="inkplate nativeink"><img fetchpriority="high" alt="ChemDraw 重新打开复刻文件后导出的局部" data-alt="Matching detail from the reopened CDX" src="lab/66/cdx.webp"></div>
       <span class="seam" aria-hidden="true"><i><svg><use href="#drag"/></svg></i></span>
-      <input type="range" id="frontRange" min="0" max="100" value="50" aria-label="首页原图与复刻图分界" data-label="Intro comparison divider">
+      <input type="range" id="frontRange" min="0" max="100" value="43" aria-label="首页原图与复刻图分界" data-label="Intro comparison divider">
     </div>
-    <figcaption><a href="sources.html#s-04" class="source-line">H. Oguri et al. · 2012 · Scheme 2 <span data-en="(crop)">局部</span> · CC BY 2.0</a><a href="?scheme=04#lab" id="show04" class="plain"><span data-en="Full figure">查看全图</span><svg class="sm"><use href="#expand"/></svg></a></figcaption>
+    <div class="art-key"><span><i>66</i> <span data-en="D-ring contraction">桥环萜类的 D 环收缩</span></span><a href="?scheme=66#lab" id="openCover" class="plain"><span data-en="Full scheme">查看全图</span><svg class="sm"><use href="#expand"/></svg></a></div>
+   </div>
+   <figcaption><a href="sources.html#s-66" class="source-line">N. Kratena et al. · 2026 · Scheme 55 <span data-en="(detail)">局部</span> · CC BY 4.0</a><a class="plain" href="?scheme=66&view=overlay#lab" id="coverOverlay"><svg class="sm"><use href="#venn"/></svg><span data-en="Overlay">叠色查看</span></a></figcaption>
   </figure>
+</section>
+<section id="field" class="wrap recent" aria-labelledby="features-title">
+  <div class="folio-line">
+    <div><span class="tiny-no">01</span><h2 id="features-title" data-en="Six new syntheses">六篇文献精选</h2></div>
+    <span class="hairline"></span>
+    <button class="plain" id="allStudies" aria-haspopup="dialog"><span data-en="All 69 schemes">全部 69 组</span><svg class="sm"><use href="#grid"/></svg></button>
+  </div>
+  <div id="plates"></div>
 </section>
 <section class="lab-section" id="lab" aria-labelledby="lab-head">
   <div class="wrap">
     <div class="section-heading">
-      <div><div class="kicker"><span>01</span> &nbsp; / &nbsp; Scheme atlas</div><h2 id="lab-head" data-en="Compare the drawings">文献原图与复刻图</h2></div>
-      <p data-en="13 papers, 15 comparisons. The reconstruction in each pair was exported after reopening the reviewed CDX in ChemDraw. Choose a thumbnail to begin.">13 篇论文，15 组图式。每张复刻图都由 ChemDraw 重开已复核的 CDX 后导出。点选缩略图切换路线。</p>
+      <div><div class="kicker"><span>02</span> &nbsp; / &nbsp; Scheme atlas</div><h2 id="lab-head" data-en="Compare the drawings">文献原图与复刻图</h2></div>
+      <div class="tallies"><div><b>67</b><span data-en="Papers">篇论文</span></div><div><b>69</b><span data-en="Schemes">组图式</span></div><div><b>608</b><span data-en="Positions">个结构位置</span></div></div>
     </div>
     <noscript><p>开启 JavaScript 可拖动图稿。<a href="sources.html">静态图源及下载列表 / Sources and downloads</a></p></noscript>
     <div id="desk">
@@ -97,7 +109,9 @@
           <button class="square" id="previous" aria-label="上一组" data-label="Previous scheme"><svg class="flip"><use href="#arrow"/></svg></button>
           <button class="square" id="next" aria-label="下一组" data-label="Next scheme"><svg><use href="#arrow"/></svg></button>
         </div>
+        <p id="miniTitle"></p>
         <div class="wide-credit" id="wideCredit"></div>
+        <div id="editionRow" hidden><div id="switches"></div><span id="editionNote"></span></div>
         <div class="bench-flex">
           <div class="scope">
             <div class="toolbar">
@@ -116,14 +130,15 @@
             </div>
             <div class="legend" id="legend"><span data-en="Paper">文献原图</span><span data-en="ChemDraw">ChemDraw 复刻</span></div>
             <div id="stage" class="stage" data-mode="swipe" tabindex="0" role="group" aria-label="图式对照，可放大拖动" data-label="Scheme comparison, zoom and pan" aria-describedby="viewHint">
-              <div class="pane" id="paneA"><img id="paper" draggable="false" src="lab/04/src.png" alt="论文图式"></div>
-              <div class="pane" id="paneB"><img id="remake" draggable="false" src="lab/04/cdx.png" alt="重绘图式"></div>
+              <div class="pane" id="paneA"><img id="paper" draggable="false" src="lab/66/src.webp" alt="论文图式"></div>
+              <div class="pane" id="paneB"><img id="remake" draggable="false" src="lab/66/cdx.webp" alt="重绘图式"></div>
               <div id="slider"><span class="seam" aria-hidden="true"><i><svg><use href="#drag"/></svg></i></span>
                 <input id="wipeRange" type="range" min="0" max="100" value="50" aria-label="调整原图占比" data-label="Share of the paper image">
               </div>
               <p hidden id="loading" role="status"></p>
               <button hidden id="retry" data-en="Retry loading">重新加载图式</button>
             </div>
+            <div id="lens" hidden><div id="lensHead"><button id="backMol" class="lens-arrow" aria-label="上个结构" data-label="Previous structure"><svg class="flip"><use href="#arrow"/></svg></button><select id="molChoice" aria-label="定位结构" data-label="Locate a structure"></select><button id="nextMol" class="lens-arrow" aria-label="下个结构" data-label="Next structure"><svg><use href="#arrow"/></svg></button></div><div id="sites"></div><button id="clearSpot" hidden class="lens-arrow" aria-label="清除定位" data-label="Clear marker"><svg><use href="#close"/></svg></button></div>
             <div class="underbar">
               <button class="hotspot" id="focus"><svg><use href="#target"/></svg><span id="focusCap"></span></button>
               <span id="viewHint"></span>
@@ -131,50 +146,54 @@
             </div>
           </div>
           <aside class="notes">
-            <div class="locator"><span id="caseNo">04 / 15</span><span id="method"></span></div>
-            <h3 id="caseName" aria-live="polite">多组分组装与六环骨架构建</h3>
+            <div class="locator"><span id="caseNo">66 / 69</span><span id="method"></span></div>
+            <h3 id="caseName" aria-live="polite">桥环萜类的 D 环收缩</h3>
             <div id="notation" hidden><button id="explicit" data-en="Expanded">逐键展开</button><button id="compact" data-en="Brackets">括号表示</button></div>
             <div id="noteBody">
               <p id="look"></p>
-              <p class="caution"><strong data-en="Review">复核提示</strong> <span id="warning"></span></p>
+              <p class="caution" id="caution"><strong data-en="Review">复核提示</strong> <span id="warning"></span></p>
             </div>
+            <div id="related"></div>
             <dl class="measures">
-              <div><dt data-en="Structures">结构位置</dt><dd id="n"></dd></div>
+              <div><dt id="nLabel">结构匹配</dt><dd id="n"></dd></div>
               <div><dt data-en="Stroke F1">笔画 F1</dt><dd id="f1"></dd></div>
               <div><dt data-en="Exact IoU">严格 IoU</dt><dd id="iou"></dd></div>
             </dl>
-            <p class="caption" id="measureNote" data-en="Similarity of the drawings at 1 px tolerance. Check the chemistry separately.">F1 允许 1 像素偏差。分数衡量图形相似度，化学结构仍需核对。</p>
+            <p class="caption" id="measureNote" data-en="F1 and IoU measure stroke overlap. Check the structures separately.">F1 和 IoU 只衡量笔画重合程度。</p>
+            <div id="inspector" aria-live="polite"></div>
             <div class="origin">
-              <p><a id="article" href="https://doi.org/10.3762/bjoc.8.105" target="_blank" rel="noopener noreferrer"></a> <a id="sourcePDF" href="sources.html#s-04" target="_blank" rel="noopener noreferrer"></a></p>
-              <p><a id="credit" href="sources.html#s-04" data-en="Credits &amp; changes">署名与改绘说明</a> · <a id="license" rel="license noopener noreferrer" target="_blank" href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a><strong id="nc" hidden data-en="Noncommercial only">仅限非商业使用</strong></p>
+              <p><a id="article" href="https://doi.org/10.3762/bjoc.22.21" target="_blank" rel="noopener noreferrer"></a> <a id="sourcePDF" href="https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-22-21.pdf#page=43" target="_blank" rel="noopener noreferrer"></a></p>
+              <p><a id="credit" href="sources.html#s-66" data-en="Credits &amp; changes">署名与改绘说明</a> · <a id="license" rel="license noopener noreferrer" target="_blank" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><strong id="nc" hidden data-en="Noncommercial only">仅限非商业使用</strong></p>
             </div>
-            <a id="editPack" class="button" href="lab/04/MolQuill-04.zip" download><svg><use href="#download"/></svg><span data-en="Editable files">可编辑图稿</span><small>CDX + CDXML + SDF</small></a>
+            <a id="editPack" class="button" href="lab/66/MolQuill-66.zip" download><svg><use href="#download"/></svg><span data-en="Editable files">可编辑图稿</span><small>CDX + CDXML + SDF</small></a>
           </aside>
         </div>
       </section>
     </div>
     <div class="specimen">
-      <details><summary><span data-en="Structures and checks">本图的结构与核对记录</span><span id="checked"></span></summary>
+      <details id="details"><summary><span data-en="Structures and checks">本图的结构与核对记录</span><span id="checked"></span></summary>
       <p id="checks"></p><div id="formulaList"></div><div id="record" aria-live="polite"></div></details>
-      <details id="methods"><summary data-en="How to read the scores">这批图复刻得怎么样</summary>
+      <details id="methods"><summary data-en="How the 69 schemes were checked">这 69 张图是怎样核对的</summary>
         <div class="facts">
-          <div><b>11 / 13</b><p data-en="Vector drawings exported automatically on rerun after fixes. Case 07 needed stereo assignments and 15 needed a graphical transition state. Raster cases 10 and 11 used 174 manual landmarks.">13 张矢量图在改进后重跑，11 张可自动导出。07 需要补录构型，15 需要绘制图形过渡态。另两张位图 10、11 共标了 174 个点。</p></div>
-          <div><b>68 / 111</b><p data-en="Of 111 structure occurrences, 68 have SI composition or PubChem comparisons. Some references also guided reconstruction. Fourteen full figures and one excerpt contain 108 distinct isomeric SMILES.">14 张完整图式和 1 处节选共有 111 个结构位置，按异构 SMILES 去重后有 108 条。68 处与补充材料组成或 PubChem 对照过，部分参照也用于补录。</p></div>
-          <div><b>94.9%</b><p data-en="Mean stroke F1 across 15 reviewed drawings with expanded repeats. At a 1,200 px ink extent, F1 allows 1 px error. Mean exact ink IoU is 66.2%. Neither measures chemical accuracy.">15 张复核稿等权平均笔画 F1，重复单元采用展开稿。墨迹长边统一至 1,200 像素，允许 1 像素偏差。严格墨迹交并比均值为 66.2%。两个分数都不代表结构正确率。</p></div>
-          <div><b>85 / 94</b><p data-en="85 straight arrows have assigned molecular endpoints. In 23 cases ChemDraw inferred different participants. Read the linked CDXML for reviewed roles. A drawn arrow need not represent a productive step.">94 支直箭头中有 85 支标明结构两端，23 支与 ChemDraw 自动推断的关系不同。读取反应关系请使用下载包里的 linked.cdxml。直箭头数量不能直接换算成反应步数。</p></div>
+          <div><b>608 / 608</b><p data-en="Connectivity and bond order match the figure references. Positions repeated on a second sheet count once. Repeated drawings in the original count separately.">原子连接与键级符合图面参照。同一结构在原图多处出现时分别计数，两份取代基图稿共用的位置只计一次。</p></div>
+          <div><b>586 / 608</b><p data-en="Strict graph matches include both specified and open stereochemistry. 22 positions disagree in three diagrams.">严格匹配包括立体化学和未指明状态。三个图式中仍有 22 处构型分歧。</p></div>
+          <div><b>33 / 33</b><p data-en="All positions matched on rerun in four previously assisted cases. Case 11 now includes ten more structures. Compare the earlier reviewed drawings using the edition switch.">曾经需要辅助的 4 组在自动复测时全部匹配。第 11 组新增 10 个结构。可切换到旧版复核稿查看。</p></div>
+          <div><b>21 → 26</b><p data-en="The last three new papers had 26 positions. Two schemes exported on the first try. Handling a two-line R group brought the rerun to 26 matches.">最后 3 篇新文献共 26 个位置。初测有 2 张图导出，匹配 21 处。改进分行取代基表的读取后，复测匹配 26 处。</p></div>
         </div>
-        <p data-en="These are reruns on reviewed examples. Performance on unseen papers may differ. Original crops are registered by uniform scaling and translation. In overlay mode dark ink is shared. Difference mode highlights unmatched strokes beyond 1 px.">本批图参与过软件调整，重跑结果无法预测新论文的成功率。裁图只做等比缩放和平移。叠色图中深色是重合墨迹，差异图突出相距超过 1 像素的笔画。</p>
-        <a class="plain" href="sources.html"><span data-en="View all sources and licences">所有论文与许可</span><svg><use href="#arrow"/></svg></a>
+        <p data-en="A development rerun on selected articles. Article PDFs and figure numbers went into the reader. References were checked separately. The scores exclude captions, reaction roles, generic fragments and apparatus. The 79 native sheets include ten second variants.">这些是开发过程中选定文献的复测结果。绘图时提供 PDF 和图号，另用参照结构比对。统计不覆盖文字、箭头关系、通式片段和装置图。79 张原生图稿中含 10 张第二取代基图稿。</p>
+        <div class="proof-menu"><a href="?scheme=33&view=pair&focus=1#lab" data-proof="33" data-en="33 · C–Br wedge, 2 cases">33 · C–Br 楔键，2 处</a><a href="?scheme=45&view=pair&focus=1#lab" data-proof="45" data-en="45 · Bridgehead, 17 cases">45 · 桥头碳，17 处</a><a href="?scheme=48&view=pair&focus=1#lab" data-proof="48" data-en="48 · Interrupted wedge, 3 cases">48 · 楔键中断，3 处</a></div>
+        <p data-en="Only scale and translation align the two drawings. Stroke F1 allows a 1 px gap on a 1,200 px ink extent. IoU counts exact overlap. Pink and teal show strokes unique to each layer.">原图与复刻图只做等比缩放和平移。墨迹长边统一至 1,200 像素，笔画 F1 允许偏差 1 像素。严格 IoU 计算精确重叠。玫红和青色分别表示两层独有的笔画。</p>
+        <a class="plain" href="https://github.com/huangchengzhi123/molquill-chemdraw/blob/v0.4.0/skills/molquill-chemdraw/references/paper.md#validation-on-published-schemes" target="_blank" rel="noopener noreferrer"><span data-en="Evidence and first attempts">逐篇证据与首次测试结果</span><svg><use href="#ext"/></svg></a>
       </details>
     </div>
     <div class="atlas-links"><a class="plain" href="sources.html"><span data-en="Sources &amp; licences">论文与图式许可</span><svg class="sm"><use href="#arrow"/></svg></a>
-      <a class="plain" id="offlineAtlas" href="downloads/MolQuill-0.3.1-atlas.zip" download><svg class="sm"><use href="#download"/></svg><span data-en="Offline atlas · ZIP">离线图册 · ZIP</span></a>
-      <span class="note" data-en="15 comparisons with editable files. Cases 10 and 11 are noncommercial only.">含 15 组对照和可编辑文件。10、11 仅限非商业使用。</span>
+      <a class="plain" id="offlineAtlas" href="downloads/MolQuill-0.4.0-atlas.zip" download><svg class="sm"><use href="#download"/></svg><span data-en="Offline atlas · ZIP">离线互动图册 · ZIP</span></a>
+      <span class="note" data-en="69 automatic reconstructions and 15 earlier reviewed versions. BY-NC drawings are for noncommercial use only.">含 69 组自动复刻图和 15 组早期复核稿。BY-NC 图式仅供非商业使用。</span>
     </div>
   </div>
 </section>
 <section id="gallery" class="wrap examples">
-  <div class="section-heading"><div><div class="kicker"><span>02</span> &nbsp; / &nbsp; Drawing studio</div><h2 data-en="Start with a prompt">从一句指令开始</h2></div>
+  <div class="section-heading"><div><div class="kicker"><span>03</span> &nbsp; / &nbsp; Drawing studio</div><h2 data-en="Start with a prompt">从一句指令开始</h2></div>
   <p data-en="Try nine original examples. Copy a prompt, inspect the input or open the drawing in ChemDraw.">九组原创示例。选一张，复制提示词给你的 AI，或直接下载图稿，在 ChemDraw 里改一改。</p></div>
   <div id="tabs" role="group" aria-label="示例类别" data-label="Example topics"></div>
   <div class="sample">
@@ -190,18 +209,18 @@
 <section id="start" class="install-section">
   <div class="wrap setup">
     <div>
-      <div class="kicker"><span>03</span> &nbsp; / &nbsp; Get started</div>
+      <div class="kicker"><span>04</span> &nbsp; / &nbsp; Get started</div>
       <h2 data-en="Install MolQuill">让 AI 用上 MolQuill</h2>
       <p data-en="You need Python 3.11+ and internet access for setup. Drawing runs locally. The native CDX workflow requires an idle, licensed Windows copy of ChemDraw with COM support. Other platforms can produce editable CDXML, SVG and PNG.">需要 Python 3.11 或更高版本。首次安装需联网，绘图在本地完成。原生 CDX 需要已激活、空闲且支持 COM 的 Windows 版 ChemDraw。其他环境可生成可编辑的 CDXML、SVG 和 PNG。</p>
-      <div class="actions"><a class="button" href="downloads/molquill-chemdraw-0.3.1-source.zip" download><svg><use href="#download"/></svg><span data-en="Source &amp; installer">源码及安装程序</span><small>v0.3.1</small></a>
-      <a class="plain" download href="downloads/molquill-chemdraw-0.3.1.zip"><span data-en="Standalone Skill">独立 Skill</span><svg><use href="#download"/></svg></a></div>
+      <div class="actions"><a class="button" href="downloads/molquill-chemdraw-0.4.0-source.zip" download><svg><use href="#download"/></svg><span data-en="Source &amp; installer">源码及安装程序</span><small>v0.4.0</small></a>
+      <a class="plain" download href="downloads/molquill-chemdraw-0.4.0.zip"><span data-en="Standalone Skill">独立 Skill</span><svg><use href="#download"/></svg></a></div>
       <div class="more-links">
         <a href="https://github.com/huangchengzhi123/molquill-chemdraw/blob/main/README.zh-CN.md" target="_blank" rel="noopener noreferrer" id="help" data-en="Guide ↗">中文指南 ↗</a>
-        <a href="downloads/molquill_chemdraw-0.3.1-py3-none-any.whl" download>Wheel ↓</a>
-        <a href="downloads/SHA256SUMS-0.3.1.txt">SHA-256</a>
+        <a href="downloads/molquill_chemdraw-0.4.0-py3-none-any.whl" download>Wheel ↓</a>
+        <a href="downloads/SHA256SUMS-0.4.0.txt">SHA-256</a>
         <a href="gallery/overview.pdf" download data-en="Overview PDF ↓">一页介绍 PDF ↓</a>
-        <a href="downloads/MolQuill-0.3.1-examples.zip" download data-en="9 CDX examples ↓">9 组原生 CDX ↓</a>
-        <a href="downloads/MolQuill-0.3.1-offline.html" download data-en="Offline exercises (中文) ↓">离线练习页 ↓</a>
+        <a href="downloads/MolQuill-0.4.0-examples.zip" download data-en="9 CDX examples ↓">9 组原生 CDX ↓</a>
+        <a href="downloads/MolQuill-0.4.0-offline.html" download data-en="Offline exercises (中文) ↓">离线练习页 ↓</a>
       </div>
     </div>
     <div class="terminal">
@@ -226,7 +245,7 @@
 <dialog id="indexDialog" aria-labelledby="indexTitle">
   <div class="dhead"><h3 id="indexTitle" data-en="Scheme index">图式目录</h3><button class="square" data-close aria-label="关闭目录" data-label="Close index"><svg><use href="#close"/></svg></button></div>
   <label class="searchbox"><svg><use href="#glass"/></svg><input type="search" id="find" autocomplete="off" autofocus aria-label="筛选图式" data-label="Filter schemes" placeholder="按图号、作者、分子式或 DOI 搜索"></label>
-  <div id="indexList"></div>
+  <div id="filterBar" role="group" aria-label="图式类别" data-label="Scheme filters"></div><div id="indexList"></div>
 </dialog>
 <dialog id="pictureDialog" aria-labelledby="artTitle"><div class="dhead"><h3 id="artTitle"></h3><button class="square" data-close aria-label="关闭大图" data-label="Close example"><svg><use href="#close"/></svg></button></div><img alt="" id="fullArt"></dialog>
 <dialog id="zoomDialog" aria-label="放大对照" data-label="Expanded comparison"></dialog>

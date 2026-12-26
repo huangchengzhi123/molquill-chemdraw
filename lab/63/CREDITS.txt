@@ -1,0 +1,46 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  63
+二氨基环戊醇的合成原料  ·  Precursors to diaminocyclopentanols
+
+Source  /  文献与图源
+Regio- and stereoselective synthesis of new diaminocyclopentanols
+Evgeni A. Larin, Valeri S. Kochubei, Yuri M. Atroshchenko
+Beilstein J. Org. Chem. (2014) · Scheme 1 · PDF p. 2
+https://doi.org/10.3762/bjoc.10.262
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-10-262.pdf#page=2
+© 2014 Larin et al; licensee Beilstein-Institut
+CC BY 2.0   https://creativecommons.org/licenses/by/2.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 13/13，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+13/13 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+查看 N 与芳环之间的两个亚甲基连接，再切换第二种取代基。
+Check the two N–CH₂–aryl connections before switching to the second substituent.
+苄基与甲苯基的元素组成可以相同，连接方式不同。按原文校正过参照。
+Benzyl and tolyl can share a composition despite different connectivity. The key was corrected against the paper.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+同一图位的两种选择分两份图稿。共用结构只计一次。
+Shared positions count once across the two alternatives.
+Main folder    2a–6a · R=Me
+variant-2/    2b–6b · R=Bn
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=63#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0

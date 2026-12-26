@@ -1,0 +1,41 @@
+MolQuill 0.4.0  |  Literature redraw  •  文献图式自动复刻  /  18
+Leustroducsin 的内酯片段  ·  A leustroducsin lactone fragment
+
+Source  /  文献与图源
+Preparation of an advanced intermediate for the synthesis of leustroducsins and phoslactomycins by heterocycloaddition
+Anaïs Rousseau, Guillaume Vincent, Cyrille Kouklovsky
+Beilstein J. Org. Chem. (2022) · Scheme 6 · PDF p. 5
+https://doi.org/10.3762/bjoc.18.143
+https://www.beilstein-journals.org/bjoc/content/pdf/1860-5397-18-143.pdf#page=5
+© 2022 Rousseau et al.; licensee Beilstein-Institut
+CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+
+Changes  /  改绘说明
+原图按图式范围裁切、渲染和等比对齐。自动重建可编辑结构及部分图形对象，
+经 ChemDraw 保存并重新打开 CDX。缩略图、叠色和笔画差异图用于比对。
+The published scheme was cropped, rendered and aligned. MolQuill reconstructed the editable
+structures and drawing objects. ChemDraw saved and reopened the CDX for the native view.
+Details, thumbnails, overlays and difference maps are adaptations for comparison.
+Figures and adaptations retain the cited terms. MIT covers the software. No endorsement is implied.
+
+Scope  /  判读范围
+连接关系与键级均匹配。立体化学及未指定状态同时匹配 4/4，计数单位为结构位置。
+All listed positions match connectivity and bond order. Including stereo and unspecified sites,
+4/4 positions match the development reference. A match does not verify experimental identity.
+One-pixel ink F1 is a geometric comparison only. Verify labels, arrows, reagents and all insets.
+作为复刻草稿使用。笔画像素分数与化学正确性分开判断，试剂、箭头、文字和插图请对照原文。
+从图中 20 开始。逐一对照 10 个已指定的四面体中心，再核对 1 处双键构型。
+Start with label 20. Check 10 assigned tetrahedral sites and 1 assigned double bond.
+ChemDraw 自动推断了部分反应参与者，请对照原文核对箭头两端。
+ChemDraw inferred reaction roles. Check both ends of each arrow.
+
+Files  /  文件
+figure.cdx   ·   ChemDraw native document
+figure.cdxml   ·   editable XML
+structures.sdf   ·   structures in MQ_INDEX order (1-based)
+STRUCTURES.json   ·   same order, formula, isomeric SMILES, InChIKey and site flags
+SHA256SUMS.txt   ·   integrity of this download
+
+Interactive comparison  /  在线对照
+https://huangchengzhi123.github.io/molquill-chemdraw/?scheme=18#lab
+https://github.com/huangchengzhi123/molquill-chemdraw/tree/v0.4.0
