@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -206,6 +207,44 @@ def test_no_untrusted_entities():
         load_xml(b'<!DOCTYPE CDXML [<!ENTITY example "text">]><CDXML/>')
     with pytest.raises(ValueError):
         decode(b"<not_a_drawing/>")
+
+
+@pytest.mark.parametrize("error", [None, RuntimeError, KeyboardInterrupt])
+def test_trial_cleans_partially_written_cases(tmp_path, monkeypatch, error):
+    from molquill import cli
+    from trial import run
+
+    keep = tmp_path / "keep"
+    keep.write_bytes(b"original")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    def interrupted(args):
+        assert args.out.parent.parent == tmp_path
+        args.out.mkdir()
+        (args.out / "partial.png").write_bytes(b"ink")
+        if error:
+            raise error()
+        return {"ok": False, "status": "review-required", "path": str(args.out)}
+
+    monkeypatch.setattr(cli, "execute", interrupted)
+    if error:
+        with pytest.raises(error):
+            run(["draw", "--name", "aspirin"])
+    else:
+        result = run(["draw", "--name", "aspirin"])
+        assert not result["ok"] and result["output_bytes_removed"] == 3
+        assert "path" not in result
+    assert list(tmp_path.iterdir()) == [keep] and keep.read_bytes() == b"original"
+
+
+def test_trial_never_writes_a_user_destination(tmp_path, monkeypatch):
+    from trial import run
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    for flag in ("--out", "-o", "--ou"):
+        with pytest.raises(ValueError, match="Omit --out"):
+            run(["draw", "--name", "aspirin", flag, str(tmp_path / "keep")])
+        assert not list(tmp_path.iterdir())
 
 
 def test_cli(tmp_path, capsys):

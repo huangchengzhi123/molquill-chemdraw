@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from xml.etree import ElementTree as ET
@@ -56,6 +57,19 @@ def sample(tmp_path, n=1, strip=True, kind="Scheme"):
         canvas.showPage()
     canvas.save()
     return f
+
+
+def test_trial_verifies_and_discards_only_the_replica(tmp_path, monkeypatch):
+    from trial import run
+
+    paper = sample(tmp_path)
+    original = paper.read_bytes()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    result = run(["replicate", "--input", str(paper), "--scheme", "2", "--pixels", "720"])
+    assert result["trial"] and result["engine"] == "portable" and result["structures"] == 2
+    assert result["readback"]["ok"] and result["readback"]["replication"] == "review-required"
+    assert result["output_bytes_removed"] > 0 and "path" not in result and "files" not in result
+    assert list(tmp_path.iterdir()) == [paper] and paper.read_bytes() == original
 
 
 def test_automatic_scheme_is_a_candidate_even_on_readback(tmp_path):

@@ -24,6 +24,12 @@ Use the language of the request. Deliver the editable drawing and a visual previ
 - Use the [figure recipes](references/figures.md) for panels, reaction conditions, matched scaffolds, highlights, CSV, peptide topology, formula charges or style choices. Use only supplied or verified reaction data. Do not invent yields, products or conditions.
 - For a faithful copy of an existing CDX/CDXML use `recover`. Reflow via `draw --input` creates a new grid of readable graphs and drops annotations and layout. When making an edit, retain the source and account for every non-molecular object.
 
+## Disposable tests
+
+For tests and benchmarks, run one case at a time with `python -B scripts/trial.py draw --name aspirin` or `python -B scripts/trial.py replicate --input paper.pdf --page 1`. Omit `--out`. The test runner uses portable rendering by default, verifies completed drawings, removes its own output on exit and returns a JSON summary. Use `--engine native` only for a requested desktop check.
+
+Keep test-only downloads, diagnostic images, logs and intermediate files inside a separate `tempfile.TemporaryDirectory` per case. Perform any visual inspection there before leaving the context. Keep aggregate counts in memory and report them in chat. Avoid repeated source copies and persistent caches. Preserve original inputs, source code and explicitly requested deliverables. If cleanup fails, report the exact remaining location. Never sweep shared folders.
+
 ## Run locally
 
 Resolve paths relative to this SKILL.md. Use the bundled environment when present, `.venv/Scripts/python.exe` on Windows or `.venv/bin/python` on Unix. Otherwise use a compatible interpreter or an installed `molquill` command. For setup or MCP read [runtime notes](references/runtime.md).

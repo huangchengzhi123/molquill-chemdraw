@@ -98,6 +98,7 @@ def test_stdio_with_inbox(tmp_path, job, engine):
         params = StdioServerParameters(
             command=sys.executable,
             args=[
+                "-B",
                 str(RUNNER),
                 "mcp",
                 "--root",

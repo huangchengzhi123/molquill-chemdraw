@@ -182,6 +182,8 @@ molquill draw --formula "CuSO4·5H2O" --style lecture --out drawings/hydrate
 
 回读核对的是输入结构在导出后是否保真。实际样品身份、反应能否发生和收率都需要独立证据。仅给出 `C2H6O` 时按分子式排版，因为乙醇和二甲醚都符合这一分子式。肽序列默认游离端标准 L 型氨基酸，`--cyclic` 表示头尾成酰胺环。非标准残基、端基修饰或其他闭环方式请给出明确结构。未指定的立体化学保持未定。图像识别使用 [MolVec](https://github.com/ncats/molvec)，优先使用清晰、深色笔画的结构图。复杂配位、自由基机理、Markush 通式与增强立体化学分组超出本版验证范围。
 
-开发者可运行 `python -m pip install ".[dev]"` 和 `python -m pytest -q`。在 Windows 上保存工作并正常退出 ChemDraw 后，可在 PowerShell 设置 `$env:MOLQUILL_TEST_NATIVE="1"` 再跑原生测试。本版使用 Python 3.12 和 ChemDraw 23.1.1.3 做过原生导出回读，另有五种客户端的目录安装测试和真实 MCP stdio 通信测试。目录测试无法代表每个客户端都实际启动并调用过。
+只想试画时，在仓库根目录运行 `python -B skills/molquill-chemdraw/scripts/trial.py draw --name aspirin`。试跑会回读成图，输出 JSON 摘要并清理临时目录。批量测试请逐例运行。正式出图仍用 `draw.py` 和 `--out`。
+
+开发者可运行 `python -m pip install ".[dev]"` 和 `python -B -m pytest -q`。每个用例结束后自动清理临时图稿。在 Windows 上保存工作并正常退出 ChemDraw 后，可在 PowerShell 设置 `$env:MOLQUILL_TEST_NATIVE="1"` 再跑原生测试。本版使用 Python 3.12 和 ChemDraw 23.1.1.3 做过原生导出回读，另有五种客户端的目录安装测试和真实 MCP stdio 通信测试。目录测试无法代表每个客户端都实际启动并调用过。
 
 绘图使用 [RDKit](https://www.rdkit.org/)，本地名称表附 PubChem CID、分子式与 InChIKey。原创代码与文档采用 [MIT 许可](LICENSE)。MolQuill 是独立项目，安装包不含 ChemDraw 软件或授权。

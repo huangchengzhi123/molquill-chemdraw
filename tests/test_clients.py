@@ -32,6 +32,7 @@ def test_installer_creates_new_project_skill(tmp_path, client, folder):
     assert (target / "LICENSE").is_file()
     assert (target / "references" / "figures.md").is_file()
     assert (target / "scripts" / "molquill" / "names.json").is_file()
+    assert (target / "scripts" / "trial.py").is_file()
     assert not (target / ".venv").exists()
     preserve = target / "SKILL.md"
     preserve.write_text("local changes", encoding="utf-8")
@@ -95,7 +96,7 @@ def test_stdio(tmp_path, engine):
     async def exchange():
         params = StdioServerParameters(
             command=sys.executable,
-            args=[str(SKILL / "scripts" / "draw.py"), "mcp", "--root", str(tmp_path)]
+            args=["-B", str(SKILL / "scripts" / "draw.py"), "mcp", "--root", str(tmp_path)]
             + (["--engine", "native"] if engine == "native" else []),
         )
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:

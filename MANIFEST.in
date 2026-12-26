@@ -8,5 +8,6 @@ include skills/molquill-chemdraw/agents/openai.yaml
 include skills/molquill-chemdraw/references/*.md
 include skills/molquill-chemdraw/scripts/*.py
 include tests/test_*.py
+include tests/conftest.py
 include tests/trace_ui.cjs
 global-exclude *.py[cod]
